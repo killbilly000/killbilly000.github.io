@@ -561,8 +561,9 @@ if (DEV_PLAYGROUND) buildPlayground(); else buildWorld();
 
 // grab marker: a small glowing ring on whatever the tail would latch onto right now (shown while a swing is ready)
 const aimMark = new THREE.Mesh(new THREE.RingGeometry(0.32, 0.44, 28),
-  new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffd27a).multiplyScalar(2.2), transparent: true, opacity: 0, depthTest: false, depthWrite: false, toneMapped: false }));
+  new THREE.MeshBasicMaterial({ color: new THREE.Color(0x8ff3ff).multiplyScalar(1.6), transparent: true, opacity: 0, depthTest: false, depthWrite: false, toneMapped: false }));
 aimMark.renderOrder = 10; aimMark.visible = false; scene.add(aimMark);
+{ const dot = new THREE.Mesh(new THREE.CircleGeometry(0.09, 16), aimMark.material); dot.renderOrder = 10; aimMark.add(dot); } // centre dot: reads as a crosshair, not another ring
 // ember shards: one instanced mesh
 const shardMesh = shards.length ? new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.42), glow(0xfff0a0, 2.8), shards.length) : null;
 if (shardMesh) { shardMesh.frustumCulled = false; scene.add(shardMesh); }
@@ -683,6 +684,8 @@ function simChain(c, M, q, dt, t, cols, lenScale = 1, move = 1, trail = null, tk
   const anchor = _a.copy(c.anchorL).applyMatrix4(M), restW = _rw.copy(c.restL).applyQuaternion(q), segL = c.segL * lenScale;
   if (trail && tk > 0) { restW.lerp(trail, tk * c.stream); if (restW.lengthSq() < 0.02) restW.copy(c.restL).applyQuaternion(q); else restW.normalize(); }
   if (c.aim) restW.copy(c.aim); // tail swing: the tail reaches for the hook
+  if (c.ext > 0 && c.goal) { reachChain(c, anchor, restW, segL, t); return; } // tail grapple: the tail itself is stretched out to the grab point
+  c.taper = 0;
   const cosMax = Math.cos(c.cone), sinMax = Math.sin(c.cone);
   if (!c.init || anchor.distanceTo(c.aPrev) > 3) { // first frame or a teleport (respawn): snap to the rest shape
     for (let i = 0; i < c.n; i++) { c.pts[i].copy(anchor).addScaledVector(restW, i * segL); c.prev[i].copy(c.pts[i]); }
@@ -722,10 +725,38 @@ function simChain(c, M, q, dt, t, cols, lenScale = 1, move = 1, trail = null, tk
         const pv = c.prev[i]; _b.subVectors(p, pv); const vn = Math.min(0, _b.dot(_t)); _b.addScaledVector(_t, -vn).multiplyScalar(0.6); pv.subVectors(p, _b);
       }
     }
+    if (c.floors) for (let i = 1; i < c.n; i++) { // the ground: rest on it (with friction) instead of sinking into it
+      const p = c.pts[i], fy = c.floors[i] + lerp(c.r0, c.r1, i / (c.n - 1)) + 0.01;
+      if (p.y < fy) { const pv = c.prev[i]; p.y = fy; pv.y = fy; pv.x = lerp(pv.x, p.x, 0.5); pv.z = lerp(pv.z, p.z, 0.5); }
+    }
     for (let i = 1; i < c.n; i++) { // no stretching: pull over-long segments back (moves point and history together, so no speed is added)
       const pa = c.pts[i - 1], p = c.pts[i]; _t.subVectors(p, pa); const len = _t.length();
       if (len > segL * 1.04) { _t.multiplyScalar(segL * 1.04 / len - 1); p.add(_t); c.prev[i].add(_t); }
     }
+  }
+  c.aPrev.copy(anchor);
+}
+// Tail grapple: instead of simulating, the tail is laid along a curve from its root to the grab point. It leaves the body
+// backward (like a tail does), then arcs round to the target. ext 0..1 is how far it has shot out: at 0 it is exactly its
+// normal resting shape, so going in and out of a grab never pops. While it is still slack (just after grabbing) it sags
+// and ripples; as the swing pulls it taut, it straightens.
+const _rc = new THREE.Vector3(), _rt = new THREE.Vector3(), _rs = new THREE.Vector3(), _rr = new THREE.Vector3();
+function reachChain(c, anchor, restW, segL, t) {
+  const e = 1 - Math.pow(1 - c.ext, 3);                                       // ease-out: shoots out fast, settles onto the target
+  c.taper = e;                                                                  // stretched: thick at the root, thinning to a whip at the grab
+  const restTip = _rs.copy(anchor).addScaledVector(restW, segL * (c.n - 1));
+  const tip = _rt.copy(restTip).lerp(c.goal, e);
+  const len = anchor.distanceTo(tip);
+  const slack = c.slack ?? 1;                                                   // 1 = loose, 0 = pulled taut
+  const ctrl = _rc.copy(anchor).lerp(tip, 0.45).addScaledVector(restW, Math.min(0.7, len * 0.22) * (0.4 + 0.6 * e)); // bows out backward first
+  ctrl.y -= len * (0.04 + 0.14 * slack) * e;                                    // a little sag while it's loose
+  _rr.set(-(tip.z - anchor.z), 0, tip.x - anchor.x); if (_rr.lengthSq() < 1e-6) _rr.set(1, 0, 0); _rr.normalize();
+  const ripple = len * 0.06 * (slack * 0.7 + (1 - e)) ;                         // a travelling ripple while it shoots out / is slack
+  for (let i = 0; i < c.n; i++) {
+    const u = i / (c.n - 1), a = (1 - u) * (1 - u), b = 2 * u * (1 - u), d = u * u;
+    const w = Math.sin(u * Math.PI) * Math.sin(u * 9 - t * 18) * ripple;
+    c.pts[i].set(a * anchor.x + b * ctrl.x + d * tip.x + _rr.x * w, a * anchor.y + b * ctrl.y + d * tip.y + w * 0.5, a * anchor.z + b * ctrl.z + d * tip.z + _rr.z * w);
+    c.prev[i].copy(c.pts[i]);                                                   // no leftover velocity when the sim takes over again
   }
   c.aPrev.copy(anchor);
 }
@@ -743,7 +774,8 @@ function drawChain(c, right, t, lenScale = 1) {
       pos.setXYZ(i * 2 + 1, p.x + _n.x * w, p.y + _n.y * w, p.z + _n.z * w);
     } else {
       _b.crossVectors(_t, _n);
-      let r = lerp(c.r0, c.r1, Math.pow(u, c.flame ? 0.8 : 1));
+      const tp = c.taper || 0; // tail grapple: a strong taper, like a stretched whip (base up to 2.4x, tip down to 0.6x)
+      let r = tp ? lerp(c.r0 * (1 + 1.4 * tp), c.r1 * (1 - 0.4 * tp), Math.pow(u, 0.6)) : lerp(c.r0, c.r1, Math.pow(u, c.flame ? 0.8 : 1));
       if (c.flame) r *= 1 + Math.sin(t * 22 + i * 1.9) * 0.12;
       for (let j = 0; j < c.R; j++) {
         const ang = j / c.R * TAU, cs = Math.cos(ang) * r, sn = Math.sin(ang) * r;
@@ -1921,16 +1953,19 @@ function render(dt) {
   runner.head.rotation.y = render.headTurn - runner.body.rotation.y * 0.85;
   runner.head.rotation.x = lerp(runner.head.rotation.x, p.grounded ? 0 : clamp(p.vy * 0.018, -0.3, 0.25), hk);
   springSquash(runner, dt);
-  // tail swing: the tail reaches for the hook and an ember lash joins its tip to the ring
-  const tailC = runner.chains.tail;
-  if (p.swing) { const h = p.swing.g; tailC.aim = (tailC.aim || new THREE.Vector3()).set(h.x - p.x, h.y - (p.y + 0.6), h.z - p.z).normalize(); }
-  else tailC.aim = null;
-  updateWick(runner, dt, t, state === "menu" ? 0 : hs, p.combo, p.dashT > 0, _vel.set(p.vx, p.vy, p.vz), p.gliding);
+  // tail swing: the tail itself shoots out and latches onto the grab point (about 0.1 s out), stays on it through the swing,
+  // and whips back into place when you let go
+  const tailC = runner.chains.tail; tailC.aim = null;
+  { // the ground under each bit of the tail (from where it was last frame), so it lies on floors and slopes instead of sinking in
+    const top = p.y - p.visOff + 0.6, fl = tailC.floors || (tailC.floors = new Array(tailC.n).fill(-1e9));
+    const low = groundUnder(p.x, p.z, top) < p.y - 3; // high in the air: no floor to worry about
+    for (let i = 0; i < tailC.n; i++) fl[i] = low ? -1e9 : groundUnder(tailC.pts[i].x, tailC.pts[i].z, top); }
   if (p.swing) {
-    const a = tailC.pts[tailC.n - 1], h = p.swing.g, b = _lashB.set(h.x, h.y, h.z);
-    lash.visible = true; lash.position.copy(a).add(b).multiplyScalar(0.5); lash.scale.set(1, Math.max(0.01, a.distanceTo(b)), 1);
-    lash.quaternion.setFromUnitVectors(_up, _lashD.subVectors(b, a).normalize());
-  } else lash.visible = false;
+    const h = p.swing.g; tailC.goal = (tailC.goal || new THREE.Vector3()).set(h.x, h.y, h.z);
+    tailC.ext = Math.min(1, (tailC.ext || 0) + dt / 0.1); tailC.slack = p.swing.give;
+  } else if (tailC.ext > 0) { tailC.ext = Math.max(0, tailC.ext - dt / 0.16); tailC.slack = 1; }
+  updateWick(runner, dt, t, state === "menu" ? 0 : hs, p.combo, p.dashT > 0, _vel.set(p.vx, p.vy, p.vz), p.gliding);
+  lash.visible = false; // (the old separate ember line; the tail does the job now)
   for (const h of hooks) { // rings in reach glow brighter and swell, so you know you can grab one
     const near = state === "play" && !p.swing && Math.hypot(p.x - h.x, p.z - h.z) < 3.8 && p.y > h.y - 5.5 && p.y < h.y + 0.8;
     h.flash = Math.max(0, h.flash - dt * 3); h.near = lerp(h.near || 0, near ? 1 : 0, 1 - Math.exp(-dt * 10));
