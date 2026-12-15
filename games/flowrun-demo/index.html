@@ -126,6 +126,7 @@ import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 window.__flowLoaded = true;
 const $ = (id) => document.getElementById(id);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -137,24 +138,47 @@ const TAU = Math.PI * 2;
 // no antialias on the canvas itself: the scene is drawn into the composer's multisampled target, so canvas MSAA was pure waste
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "high-performance" });
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap; // soft-edged shadows
 document.body.prepend(renderer.domElement);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.1, 1400);
-const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { samples: 2, type: THREE.HalfFloatType }));
+const FX = { outlines: [], particles: [] }; // things the auto quality switches off first on a slow machine
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { samples: 4, type: THREE.HalfFloatType })); // 4x smoothing on edges
 composer.addPass(new RenderPass(scene, camera));
 const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.55, 0.6, 0.82);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
+// final grade: a light sharpen, a touch more colour, violet shadows and warm highlights, gentle contrast, a soft vignette
+const grade = new ShaderPass({
+  uniforms: { tDiffuse: { value: null }, uRes: { value: new THREE.Vector2(1, 1) } },
+  vertexShader: "varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+  fragmentShader: `uniform sampler2D tDiffuse; uniform vec2 uRes; varying vec2 vUv;
+void main() {
+  vec2 px = 1.0 / uRes; vec3 c = texture2D(tDiffuse, vUv).rgb;
+  vec3 b = (texture2D(tDiffuse, vUv + vec2(px.x, 0.0)).rgb + texture2D(tDiffuse, vUv - vec2(px.x, 0.0)).rgb
+          + texture2D(tDiffuse, vUv + vec2(0.0, px.y)).rgb + texture2D(tDiffuse, vUv - vec2(0.0, px.y)).rgb) * 0.25;
+  c = max(c + (c - b) * 0.35, 0.0);
+  float l = dot(c, vec3(0.299, 0.587, 0.114));
+  c = mix(vec3(l), c, 1.1);
+  c *= mix(vec3(0.93, 0.9, 1.05), vec3(1.05, 0.98, 0.9), smoothstep(0.15, 0.8, l));
+  c = (c - 0.5) * 1.06 + 0.5;
+  vec2 q = vUv - 0.5; q.x *= uRes.x / uRes.y; c *= mix(0.72, 1.0, 1.0 - smoothstep(0.35, 1.0, length(q)));
+  gl_FragColor = vec4(c, 1.0);
+}` });
+composer.addPass(grade);
 // Auto quality: start modest, watch real frame times, step resolution / bloom down if the machine struggles, back up if it has headroom.
-const Q = { maxDpr: Math.min(devicePixelRatio, 1.5), dpr: Math.min(devicePixelRatio, 1.25), bloom: true, acc: 0, n: 0, cool: 0.4 };
+const Q = { maxDpr: Math.min(devicePixelRatio, 1.5), dpr: Math.min(devicePixelRatio, 1.25), bloom: true, fx: true, acc: 0, n: 0, cool: 0.4 };
 // start from the quality this machine settled on last time, so a launch doesn't spend its first seconds too sharp (laggy)
 // while the auto-tuner works its way down
-try { const s = JSON.parse(localStorage.getItem("flowrunQuality") || "null"); if (s && s.dpr > 0) { Q.dpr = Math.min(Q.maxDpr, s.dpr); Q.bloom = !!s.bloom; } } catch {}
-const saveQuality = () => { try { localStorage.setItem("flowrunQuality", JSON.stringify({ dpr: Q.dpr, bloom: Q.bloom })); } catch {} };
+try { const s = JSON.parse(localStorage.getItem("flowrunQuality") || "null"); if (s && s.dpr > 0) { Q.dpr = Math.min(Q.maxDpr, s.dpr); Q.bloom = !!s.bloom; Q.fx = s.fx !== false; } } catch {}
+const saveQuality = () => { try { localStorage.setItem("flowrunQuality", JSON.stringify({ dpr: Q.dpr, bloom: Q.bloom, fx: Q.fx })); } catch {} };
 function applyQuality() {
   renderer.setPixelRatio(Q.dpr); renderer.setSize(innerWidth, innerHeight);
   composer.setPixelRatio(Q.dpr); composer.setSize(innerWidth, innerHeight);
+  grade.uniforms.uRes.value.set(innerWidth * Q.dpr, innerHeight * Q.dpr); bloom.enabled = Q.bloom;
+  // the heavy extras (outlines, smoke, ash, sparks, 4x edge smoothing) are the first thing a slow machine gives up
+  { for (const o of FX.outlines) o.visible = Q.fx; for (const o of FX.particles) o.visible = Q.fx; }
+  const smp = Q.fx ? 4 : 2; for (const rt of [composer.renderTarget1, composer.renderTarget2]) if (rt.samples !== smp) { rt.samples = smp; rt.dispose(); }
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
 }
 function tuneQuality(ms) {
@@ -165,13 +189,14 @@ function tuneQuality(ms) {
   if (Q.n < 45 && !(Q.n >= 15 && Q.acc / Q.n > 28)) return; // clearly too slow (< 36 fps): react after 15 frames, not 45
   const avg = Q.acc / Q.n; Q.acc = 0; Q.n = 0;
   if (avg > 21) {               // under ~48 fps: cheaper
-    if (Q.dpr > 0.75) Q.dpr = Math.max(0.75, +(Q.dpr - 0.25).toFixed(2));
+    if (Q.fx) Q.fx = false;
+    else if (Q.dpr > 0.75) Q.dpr = Math.max(0.75, +(Q.dpr - 0.25).toFixed(2));
     else if (Q.bloom) Q.bloom = false;
     else return;
     applyQuality(); saveQuality(); Q.cool = 0.6;
-  } else if (avg < 13 && Q.dpr < Q.maxDpr && state !== "play") { // lots of headroom: sharper (only in the menu / pause:
+  } else if (avg < 13 && (Q.dpr < Q.maxDpr || !Q.fx || !Q.bloom) && state !== "play") { // lots of headroom: sharper (only in the menu / pause:
     // each step rebuilds the screen buffers, a visible hitch, so never mid-run)
-    if (!Q.bloom) Q.bloom = true; else Q.dpr = Math.min(Q.maxDpr, Q.dpr + 0.25);
+    if (!Q.bloom) Q.bloom = true; else if (!Q.fx) Q.fx = true; else Q.dpr = Math.min(Q.maxDpr, Q.dpr + 0.25);
     applyQuality(); saveQuality(); Q.cool = 1;
   }
 }
@@ -181,11 +206,11 @@ addEventListener("resize", applyQuality);
 // dusk sky: deep blue up top, lavender, then a warm peach horizon
 const sky = document.createElement("canvas"); sky.width = 4; sky.height = 512;
 const sg = sky.getContext("2d"), grd = sg.createLinearGradient(0, 0, 0, 512);
-grd.addColorStop(0, "#1e0b1f"); grd.addColorStop(0.35, "#4a1534"); grd.addColorStop(0.62, "#a8323e"); grd.addColorStop(0.82, "#ef7a4a"); grd.addColorStop(1, "#ffc77a");
+grd.addColorStop(0, "#0e0306"); grd.addColorStop(0.35, "#2e0a12"); grd.addColorStop(0.62, "#701a1a"); grd.addColorStop(0.82, "#c8441c"); grd.addColorStop(1, "#ff9a46"); // hell: smoky black overhead, burning orange at the horizon
 sg.fillStyle = grd; sg.fillRect(0, 0, 4, 512);
 const skyTex = new THREE.CanvasTexture(sky); skyTex.colorSpace = THREE.SRGBColorSpace;
 scene.background = skyTex;
-scene.fog = new THREE.Fog(0xc8584a, 110, 600);
+scene.fog = new THREE.Fog(0x8e2e26, 55, 520); // haze starts nearer: far buildings fade into the dusk, the town feels deeper
 
 // soft 4-step ramp: smooth anime shading instead of hard blocky light
 const ramp = new THREE.DataTexture(new Uint8Array([95, 150, 205, 255]), 4, 1, THREE.RedFormat);
@@ -202,6 +227,89 @@ const toonDS = (c) => { if (!toonDSCache.has(c)) toonDSCache.set(c, new THREE.Me
 const glow = (c, k = 2.2) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), toneMapped: false });
 const inkMat = new THREE.MeshBasicMaterial({ color: 0x2a0f1e, side: THREE.BackSide });
 
+// ================= Look: hand-drawn surfaces, contact shadows, outlines, rim light =================
+// a soft round dot: smoke puffs, ash, light pools, the moon's haze
+const softDot = (() => {
+  const c = document.createElement("canvas"); c.width = c.height = 64; const g = c.getContext("2d");
+  const r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  r.addColorStop(0, "rgba(255,255,255,1)"); r.addColorStop(0.45, "rgba(255,255,255,0.55)"); r.addColorStop(1, "rgba(255,255,255,0)");
+  g.fillStyle = r; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c);
+})();
+// contact shadows on the floor: a top-down picture of every footprint standing on the ground, blurred (built after the world)
+const aoUniforms = { uAOMap: { value: null }, uAORect: { value: new THREE.Vector4(-130, -150, 260, 230) } };
+// each surface colour gets a painted pattern: bricks in the city, plaster and timber in the village, shingles on roofs...
+const STYLE = { plain: 0, brick: 1, plaster: 2, shingle: 3, stone: 4, bark: 5, leaf: 6, plank: 7, rock: 8 };
+const styleOf = new Map();
+const setStyle = (style, ...cols) => { for (const c of cols.flat()) styleOf.set(c, style); };
+const WORLD_VERT = [
+  "#include <common>\nattribute float aBase;\nvarying vec3 vWP; varying vec3 vWN; varying float vBase;",
+  "#include <begin_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal); vBase = aBase;"];
+const WORLD_FRAG_HEAD = `#include <common>
+uniform sampler2D uAOMap; uniform vec4 uAORect;
+varying vec3 vWP; varying vec3 vWN; varying float vBase;
+float h21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y); }
+float fbm(vec2 p) { return vn(p) * 0.55 + vn(p * 2.03 + 7.1) * 0.3 + vn(p * 4.1 + 3.3) * 0.15; }
+// running-bond grid (bricks, flagstones, planks): 0 in a mortar gap, 1 on a face; id says which brick
+float bond(vec2 p, vec2 size, float gap, out vec2 id) {
+  vec2 q = p / size; float row = floor(q.y); q.x += mod(row, 2.0) * 0.5; id = floor(q);
+  vec2 f = fract(q), g = gap / size; vec2 e = smoothstep(vec2(0.0), g, f) * smoothstep(vec2(0.0), g, 1.0 - f); return e.x * e.y; }`;
+const WORLD_FRAG_BODY = `#include <color_fragment>
+{
+  vec3 n = normalize(vWN); float up = n.y;
+  vec2 hp = abs(n.x) > abs(n.z) ? vec2(vWP.z, vWP.y) : vec2(vWP.x, vWP.y);   // a wall's own flat coordinates
+  vec2 fp = vWP.xz; vec2 id; float k = 0.9 + 0.2 * fbm(vWP.xz * 0.35 + vWP.y * 0.2); // broad mottling everywhere
+#if STYLE == 1
+  if (abs(up) < 0.5) { float b = bond(hp, vec2(0.9, 0.38), 0.05, id); k *= mix(0.72, 0.92 + 0.14 * h21(id), b); }
+  else { float b = bond(fp, vec2(1.2, 1.2), 0.06, id); k *= mix(0.8, 0.94 + 0.1 * h21(id), b); }
+#elif STYLE == 2
+  if (abs(up) < 0.5) { float y = vWP.y - vBase; k *= 0.9 + 0.16 * fbm(hp * 1.3);
+    k *= mix(1.0, 0.68, step(y, 0.45)) * mix(1.0, 0.6, step(3.05, y) * step(y, 3.5)); }
+#elif STYLE == 3
+  { vec2 sp = vec2(abs(n.x) > abs(n.z) ? vWP.z : vWP.x, vWP.y * 1.6); float b = bond(sp, vec2(0.55, 0.3), 0.03, id);
+    k *= mix(0.7, (0.86 + 0.14 * h21(id)) * mix(0.8, 1.0, fract(sp.y / 0.3)), b); }
+#elif STYLE == 4
+  if (up > 0.5) { float b = bond(fp, vec2(1.6, 1.1), 0.07, id); k *= mix(0.74, 0.9 + 0.16 * h21(id), b); }
+  else k *= 0.82 + 0.24 * fbm(hp * 0.8);
+#elif STYLE == 5
+  k *= 0.72 + 0.4 * fbm(vec2((abs(n.x) > abs(n.z) ? vWP.z : vWP.x) * 3.5, vWP.y * 0.35));
+#elif STYLE == 6
+  k *= 0.75 + 0.45 * fbm(vWP.xz * 0.9 + vWP.y * 0.5);
+#elif STYLE == 7
+  { vec2 pp = abs(up) > 0.5 ? fp : hp; float b = bond(pp.yx, vec2(2.4, 0.25), 0.025, id);
+    k *= mix(0.7, 0.88 + 0.18 * h21(id), b) * (0.92 + 0.12 * vn(pp * vec2(0.6, 8.0))); }
+#elif STYLE == 8
+  k *= 0.75 + 0.4 * fbm(vWP.xz * 0.6 + vWP.y * 0.8);
+#endif
+  float ao = 1.0;
+  if (vBase > -500.0 && abs(up) < 0.5) ao *= mix(0.6, 1.0, smoothstep(0.0, 1.6, vWP.y - vBase)); // walls darken toward their foot
+  if (up > 0.7) { vec4 a = texture2D(uAOMap, (vWP.xz - uAORect.xy) / uAORect.zw);            // floors darken next to walls
+    if (abs(vWP.y) < 0.3) ao *= 1.0 - 0.42 * a.r; else if (abs(vWP.y - 3.0) < 0.3) ao *= 1.0 - 0.42 * a.b; }
+  diffuseColor.rgb *= k * ao;
+}`;
+const worldMatCache = new Map();
+function worldMat(color, ds = false) {
+  const style = styleOf.get(color) || "plain", key = color + style + ds;
+  if (worldMatCache.has(key)) return worldMatCache.get(key);
+  const m = new THREE.MeshToonMaterial({ color, gradientMap: ramp, side: ds ? THREE.DoubleSide : THREE.FrontSide });
+  m.defines = { STYLE: STYLE[style] };
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, aoUniforms);
+    sh.vertexShader = sh.vertexShader.replace("#include <common>", WORLD_VERT[0]).replace("#include <begin_vertex>", WORLD_VERT[1]);
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", WORLD_FRAG_HEAD).replace("#include <color_fragment>", WORLD_FRAG_BODY);
+  };
+  m.customProgramCacheKey = () => "world" + style;
+  worldMatCache.set(key, m); return m;
+}
+const withBase = (geo, base) => { geo.setAttribute("aBase", new THREE.Float32BufferAttribute(new Float32Array(geo.attributes.position.count).fill(base), 1)); return geo; };
+// ink outlines on the world, like Wick has: the shape drawn again, inside out and pushed out a little, in dark ink.
+// The push grows with distance so the line stays about the same width on screen.
+const inkWorld = new THREE.MeshBasicMaterial({ color: 0x24091a, side: THREE.BackSide });
+inkWorld.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace("#include <begin_vertex>",
+  "#include <begin_vertex>\n{ vec4 wp0 = modelMatrix * vec4(transformed, 1.0); transformed += normalize(normal) * (0.02 + distance(wp0.xyz, cameraPosition) * 0.0012); }"); };
+inkWorld.customProgramCacheKey = () => "inkWorld";
+
 scene.add(new THREE.HemisphereLight(0xffd6c0, 0x7a2f4a, 1.25));
 const sun = new THREE.DirectionalLight(0xffc49a, 2.1);
 sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -0.0005;
@@ -213,7 +321,7 @@ scene.add(moon);
   const n = 900, pos = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) { const a = rnd(0, TAU), e = rnd(0.15, 1.4), r = 1000; pos.set([Math.cos(a) * Math.cos(e) * r, Math.sin(e) * r, Math.sin(a) * Math.cos(e) * r], i * 3); }
   const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-  const stars = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffc8a8, size: 2, sizeAttenuation: false, fog: false, transparent: true, opacity: 0.55 }));
+  const stars = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffc8a8, size: 2, sizeAttenuation: false, fog: false, transparent: true, opacity: 0.3 })); // faint: the sky is smoky down here
   scene.add(stars); window.__stars = stars;
 }
 
@@ -228,14 +336,15 @@ function endBatch() {
   for (const { mat, geos, shadow } of BATCH.values()) {
     const g = mergeGeometries(geos); for (const x of geos) x.dispose();
     const m = new THREE.Mesh(g, mat); m.castShadow = m.receiveShadow = shadow; scene.add(m);
+    if (mat.isMeshToonMaterial) { const o = new THREE.Mesh(g, inkWorld); FX.outlines.push(o); scene.add(o); } // ink outline
   }
   BATCH = null;
 }
-function rblock(x0, x1, y0, y1, d0, d1, color, solid = true, r = 0.45, seg = 3, shadow = true) {
+function rblock(x0, x1, y0, y1, d0, d1, color, solid = true, r = 0.45, seg = 3, shadow = true, aoBase = y0) {
   const w = x1 - x0, h = y1 - y0, l = d1 - d0;
   const geo = new RoundedBoxGeometry(w, h, l, seg, Math.min(r, w / 2 - 0.01, h / 2 - 0.01, l / 2 - 0.01));
   if (BATCH) {
-    geo.translate((x0 + x1) / 2, (y0 + y1) / 2, -(d0 + d1) / 2); batchAdd("b" + color + shadow, toon(color), geo, shadow);
+    geo.translate((x0 + x1) / 2, (y0 + y1) / 2, -(d0 + d1) / 2); batchAdd("b" + color + shadow, worldMat(color), withBase(geo, aoBase), shadow);
     if (solid) boxes.push({ x0, x1, y0, y1, z0: -d1, z1: -d0 });
     return null;
   }
@@ -324,7 +433,7 @@ function slope(x0, x1, z0, z1, axis, hA, hB, base = 0, color = 0xffc49a, { plain
   const quads = [[t00, t01, t11, t10], [b00, b10, b11, b01], [b00, b01, t01, t00], [b10, t10, t11, b11], [b00, t00, t10, b10], [b01, b11, t11, t01]];
   const v = []; for (const [a, b, c, d] of quads) v.push(...a, ...b, ...c, ...a, ...c, ...d);
   const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(v, 3));
-  if (BATCH) { geo.computeVertexNormals(); batchAdd("s" + color, toonDS(color), geo, true); }
+  if (BATCH) { geo.computeVertexNormals(); batchAdd("s" + color, worldMat(color, true), withBase(geo, -1000), true); }
   else {
     geo.computeBoundingBox(); const ctr = geo.boundingBox.getCenter(new THREE.Vector3()); geo.translate(-ctr.x, -ctr.y, -ctr.z); geo.computeVertexNormals();
     const m = new THREE.Mesh(geo, toon(color, { side: THREE.DoubleSide })); m.position.copy(ctr); m.castShadow = m.receiveShadow = true; scene.add(m);
@@ -404,14 +513,41 @@ function glowBox(x0, x1, y0, y1, z0, z1, color = 0xff7a3c, k = 2.2) {
 }
 // a slab of ground (top you stand on + a deep rocky side), edge lamps every 6 m
 function ground(cx, cz, w, l, y, top, side, lamps = true) {
-  rblock(cx - w / 2, cx + w / 2, y - 6, y - 0.3, -cz - l / 2, -cz + l / 2, side, false, 1.2, 1);
-  rblock(cx - w / 2, cx + w / 2, y - 0.6, y, -cz - l / 2, -cz + l / 2, top, true, 0.3, 1);
+  rblock(cx - w / 2, cx + w / 2, y - 6, y - 0.3, -cz - l / 2, -cz + l / 2, side, false, 1.2, 1, true, -1000);
+  rblock(cx - w / 2, cx + w / 2, y - 0.6, y, -cz - l / 2, -cz + l / 2, top, true, 0.3, 1, true, -1000);
   boxes.push({ x0: cx - w / 2, x1: cx + w / 2, y0: y - 6, y1: y - 0.3, z0: cz - l / 2, z1: cz + l / 2 });
   if (!lamps) return;
   for (let a = -w / 2 + 3; a <= w / 2 - 3; a += 6) lampSpots.push([cx + a, y + 0.18, cz - l / 2 + 0.6], [cx + a, y + 0.18, cz + l / 2 - 0.6]);
   for (let a = -l / 2 + 3; a <= l / 2 - 3; a += 6) lampSpots.push([cx - w / 2 + 0.6, y + 0.18, cz + a], [cx + w / 2 - 0.6, y + 0.18, cz + a]);
 }
-function lava(x0, x1, z0, z1, y) { glowBox(x0, x1, y - 0.1, y, z0, z1, 0xff5a1a, 2.4); lavaZones.push({ x0, x1, z0, z1, y: y + 0.9 }); }
+const lavaPools = []; // drawn with the flowing lava shader once the world is built
+function lava(x0, x1, z0, z1, y) { lavaPools.push({ x0, x1, z0, z1, y }); lavaZones.push({ x0, x1, z0, z1, y: y + 0.9 }); }
+// ---- props: they make the town look lived in. Small and at the edges of the play spaces so they don't change the routes ----
+const PROP = { iron: 0x2a1a22, crate: 0x8a4a32, wood: 0x4a2a2a, barrel: 0x6a3226, bone: 0xf2dcc0 };
+const smokeSpots = [], lampPools = [];
+const zb = (z, h) => [-z - h, -z + h]; // rblock takes depth = -z
+// a street lamp: an iron post with a glowing lantern, and a warm pool of light on the ground under it (looks only)
+function streetLamp(x, z, y = 0) {
+  rblock(x - 0.07, x + 0.07, y, y + 3.5, ...zb(z, 0.07), PROP.iron, false, 0.03, 1);
+  rblock(x - 0.17, x + 0.17, y, y + 0.35, ...zb(z, 0.17), PROP.iron, false, 0.06, 1);
+  glowBox(x - 0.16, x + 0.16, y + 3.45, y + 3.92, z - 0.16, z + 0.16, 0xffb04a, 2.6);
+  rblock(x - 0.24, x + 0.24, y + 3.92, y + 4.06, ...zb(z, 0.24), PROP.iron, false, 0.04, 1);
+  lampPools.push([x, y, z]);
+}
+// a low wooden fence along a line: posts every couple of metres and two rails (looks only: you can still run off the edge)
+function fence(x0, z0, x1, z1, y = 0) {
+  const len = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.round(len / 2.2));
+  for (let i = 0; i <= n; i++) { const x = lerp(x0, x1, i / n), z = lerp(z0, z1, i / n); rblock(x - 0.08, x + 0.08, y, y + 0.95, ...zb(z, 0.08), PROP.wood, false, 0.03, 1); }
+  const alongX = Math.abs(x1 - x0) > Math.abs(z1 - z0), mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
+  for (const ry of [0.42, 0.8]) {
+    if (alongX) rblock(Math.min(x0, x1), Math.max(x0, x1), y + ry - 0.05, y + ry + 0.05, ...zb(mz, 0.04), PROP.wood, false, 0.02, 1, false);
+    else rblock(mx - 0.04, mx + 0.04, y + ry - 0.05, y + ry + 0.05, -Math.max(z0, z1), -Math.min(z0, z1), PROP.wood, false, 0.02, 1, false);
+  }
+}
+// a stack of crates (solid: one more way up)
+function crateStack(x, z, n, y = 0) {
+  for (let i = 0; i < n; i++) { const o = i % 2 ? 0.12 : -0.08, s = 0.6 - i * 0.04; rblock(x - s + o, x + s + o, y + i * 1.15, y + (i + 1) * 1.15, ...zb(z + o, s), PROP.crate, true, 0.08, 1); }
+}
 // an entrance arch: two pillars and a lintel you can stand on. alongX: the road through it runs along x
 function gate(cx, cz, span, alongX, color, y = 0) {
   if (alongX) { obj(cx, cz - span / 2, 1.6, 1.6, y, 8, color); obj(cx, cz + span / 2, 1.6, 1.6, y, 8, color); obj(cx, cz, 1.8, span + 1.8, y + 8, 1.4, color, { wall: false }); glowBox(cx - 1, cx + 1, y + 8.5, y + 8.9, cz - span / 2, cz + span / 2, 0xffa24a); }
@@ -422,7 +558,11 @@ function buildWorld() {
   BATCH = new Map(); SEG = 1;
   // ---------- THE CROSSROADS: start plaza ----------
   const XR = { top: 0xe8b090, side: 0x3e1a2c, stone: 0x6a2f45, hurdle: 0xffb14a };
+  setStyle("stone", XR.top); setStyle("rock", XR.side, XR.stone); setStyle("plank", XR.hurdle, PAL.bar, PROP.crate, PROP.wood, PROP.barrel);
   ground(0, 0, 36, 36, 0, XR.top, XR.side);
+  for (const sx of [-13, 13]) for (const sz of [-13, 13]) streetLamp(sx, sz);
+  fence(-17.3, 17.3, 17.3, 17.3); fence(-17.3, -17.3, -7, -17.3); fence(7, -17.3, 17.3, -17.3);
+  fence(-17.3, -17.3, -17.3, -5); fence(-17.3, 5, -17.3, 17.3); fence(17.3, -17.3, 17.3, -5); fence(17.3, 5, 17.3, 17.3);
   obj(0, -4, 2.4, 2.4, 0, 6, XR.stone, { r: 0.5 }); glowBox(-0.8, 0.8, 6, 6.6, -4.8, -3.2, 0xffb04a, 2.6); // ember obelisk
   for (const x of [-9, 9]) obj(x, 2, 4, 0.8, 0, 0.95, XR.hurdle);
   bar(-9, -11, 7);
@@ -430,7 +570,11 @@ function buildWorld() {
 
   // ---------- ASHEN CITY (north): an avenue of tall buildings, rooftops, an overpass, a cathedral ----------
   const CITY = { top: 0x7a3b48, side: 0x2c1222, b: [0x4a2238, 0x5a2a40, 0x3e1c30, 0x6a2f45], car: 0x2a1a22, pipe: 0xb0603a, stone: 0x55233a };
+  setStyle("stone", CITY.top); setStyle("rock", CITY.side); setStyle("brick", CITY.b, CITY.stone);
   ground(0, -85, 100, 112, 0, CITY.top, CITY.side);           // x -50..50, z -141..-29
+  // street lamps along the avenue kerbs, crates stacked in the back alleys, hanging signs high on the facades
+  for (const z of [-47, -65, -80, -106, -118]) { streetLamp(-5, z); streetLamp(5, z); }
+  for (const [x, z, n] of [[-20.5, -42, 2], [20.5, -61, 3], [-20.5, -79, 1], [20.5, -112, 2], [-35.5, -58, 2], [35.5, -128, 3], [-20.5, -130, 2]]) crateStack(x, z, n);
   ground(0, -23.5, 12, 12, 0, CITY.top, CITY.side, false);     // road from the Crossroads
   gate(0, -32, 16, false, CITY.stone);
   // a building: solid block (its walls can be wall-run and wall-jumped) with rows of glowing windows on every face
@@ -474,7 +618,13 @@ function buildWorld() {
 
   // ---------- CINDER HOLLOW (east): a village of steep roofs, a lava canal, a bell tower ----------
   const TOWN = { top: 0xd9a07a, side: 0x4a1d2e, walls: [0xc2604a, 0xa8503f, 0xd07a55], roofs: [0x3a1626, 0x4a1a2c, 0x5a1f30], wood: 0x7a3a2a, stone: 0x8a4a4a };
+  setStyle("stone", TOWN.top); setStyle("rock", TOWN.side); setStyle("plaster", TOWN.walls); setStyle("shingle", TOWN.roofs);
+  setStyle("plank", TOWN.wood); setStyle("brick", TOWN.stone);
   ground(50, 20, 40, 92, 0, TOWN.top, TOWN.side);           // west bank x 30..70, z -26..66
+  for (const x of [44, 56, 88, 100]) for (const z of [27, 45]) streetLamp(x, z);
+  streetLamp(44, 3); streetLamp(56, 3);
+  fence(31, 65.7, 69, 65.7); fence(31, -25.7, 69, -25.7); fence(30.3, -25, 30.3, -5); fence(30.3, 5, 30.3, 65);
+  fence(75, 65.7, 119, 65.7); fence(75, -25.7, 119, -25.7); fence(119.7, -25, 119.7, 65);
   ground(97, 20, 46, 92, 0, TOWN.top, TOWN.side);           // east bank x 74..120
   ground(24, 0, 13, 8, 0, TOWN.top, TOWN.side, false);      // road from the Crossroads
   gate(34, 0, 12, true, TOWN.stone);
@@ -484,13 +634,23 @@ function buildWorld() {
   let hi = 0;
   const house = (cx, cz) => {
     const w = 8, l = 7, wallH = 3.5, ridge = 2.6, roof = TOWN.roofs[hi % 3];
+    const odd = hi % 2;
     obj(cx, cz, w, l, 0, wallH, TOWN.walls[hi++ % 3], { wall: true, r: 0.25 });
+    // a chimney on the roof with smoke curling out of it, a barrel by the gable, a hanging sign on every other house
+    const chz = cz + (odd ? 2.3 : -2.3); obj(cx + 2.3, chz, 0.9, 0.9, 4.0, 2.7, TOWN.stone, { wall: false, r: 0.12 }); smokeSpots.push([cx + 2.3, 6.8, chz]);
+    rblock(cx + 4.25, cx + 5.05, 0, 1.05, -(cz + (odd ? -2.4 : 2.4)) - 0.4, -(cz + (odd ? -2.4 : 2.4)) + 0.4, PROP.barrel, false, 0.33, 2);
     slope(cx - w / 2, cx, cz - l / 2, cz + l / 2, "x", 0, ridge, wallH, roof, { plain: true });
     slope(cx, cx + w / 2, cz - l / 2, cz + l / 2, "x", ridge, 0, wallH, roof, { plain: true });
-    for (const s of [-1, 1]) { glowBox(cx - 1.6, cx - 0.4, 1.3, 2.4, cz + s * (l / 2 + 0.03) - 0.02, cz + s * (l / 2 + 0.03) + 0.02, 0xffa24a); glowBox(cx + 0.4, cx + 1.6, 1.3, 2.4, cz + s * (l / 2 + 0.03) - 0.02, cz + s * (l / 2 + 0.03) + 0.02, 0xffa24a); }
+    for (const s of [-1, 1]) { // a front door between two windows on each long side (the door is what tells you how big a house is)
+      const zw = cz + s * (l / 2 + 0.03);
+      glowBox(cx - 2.7, cx - 1.5, 1.3, 2.4, zw - 0.02, zw + 0.02, 0xffa24a); glowBox(cx + 1.5, cx + 2.7, 1.3, 2.4, zw - 0.02, zw + 0.02, 0xffa24a);
+      const za = cz + s * (l / 2 - 0.05), zb = cz + s * (l / 2 + 0.07);
+      rblock(cx - 0.55, cx + 0.55, 0, 2.2, -Math.max(za, zb), -Math.min(za, zb), TOWN.wood, false, 0.08, 2);   // door (looks only, not solid)
+      glowBox(cx - 0.45, cx + 0.45, 2.3, 2.5, zw + s * 0.06 - 0.02, zw + s * 0.06 + 0.02, 0xffa24a, 1.6);     // lit fanlight over it
+    }
   };
   for (const z of [-14, 20, 52]) for (const x of [38, 50, 62, 82, 94, 106]) house(x, z);
-  obj(96, 54, 1, 1, 3.5, 4.2, TOWN.stone, { wall: false });  // a chimney stack
+  obj(96, 54, 1, 1, 3.5, 4.2, TOWN.stone, { wall: false }); smokeSpots.push([96, 7.9, 54]); // a chimney stack
   // the square: a fountain to vault, market stalls to slide under, a fence
   obj(50, 3, 4, 4, 0, 1.0, TOWN.stone, { wall: false, r: 1 }); glowBox(48.8, 51.2, 1.0, 1.05, 1.8, 4.2, 0xff5a1a, 2.4);
   bar(42, 10, 6); bar(58, 10, 6);
@@ -512,6 +672,7 @@ function buildWorld() {
 
   // ---------- SMOLDERWOOD (west): charred trees with ember canopies, the elder tree, a lava stream ----------
   const WOOD = { top: 0x5a3038, side: 0x2a1220, bark: 0x2a1418, leaf: [0xb3402e, 0x8e2f2a, 0xd0602f], rock: 0x6a4a50 };
+  setStyle("rock", WOOD.top, WOOD.side, WOOD.rock); setStyle("bark", WOOD.bark); setStyle("leaf", WOOD.leaf);
   ground(-75, 9, 90, 70, 3, WOOD.top, WOOD.side);           // x -120..-30, z -26..44, floor at y 3
   ground(-75, 61, 90, 26, 3, WOOD.top, WOOD.side);          // across the lava stream: z 48..74
   lava(-120, -30, 44, 48, 1.5);
@@ -559,6 +720,133 @@ function buildWorld() {
 const DEV_PLAYGROUND = new URLSearchParams(location.search).get("map") === "playground";
 if (DEV_PLAYGROUND) buildPlayground(); else buildWorld();
 
+// ---- contact-shadow map: every footprint standing on a floor (y 0 in red, the forest floor at y 3 in blue), blurred ----
+{
+  let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+  for (const b of boxes) { x0 = Math.min(x0, b.x0); x1 = Math.max(x1, b.x1); z0 = Math.min(z0, b.z0); z1 = Math.max(z1, b.z1); }
+  x0 -= 4; z0 -= 4; x1 += 4; z1 += 4; aoUniforms.uAORect.value.set(x0, z0, x1 - x0, z1 - z0);
+  const W = Math.min(2048, Math.ceil((x1 - x0) * 4)), H = Math.min(2048, Math.ceil((z1 - z0) * 4)), sx = W / (x1 - x0), sz = H / (z1 - z0);
+  const c = document.createElement("canvas"); c.width = W; c.height = H; const g = c.getContext("2d");
+  g.fillStyle = "#000"; g.fillRect(0, 0, W, H); g.filter = "blur(5px)"; g.globalCompositeOperation = "lighter";
+  for (const [lvl, col] of [[0, "#ff0000"], [3, "#0000ff"]]) { g.fillStyle = col;
+    for (const b of boxes) if (Math.abs(b.y0 - lvl) < 0.45 && b.y1 - b.y0 > 0.8 && b.x1 - b.x0 < 40 && b.z1 - b.z0 < 40)
+      g.fillRect((b.x0 - x0) * sx, (b.z0 - z0) * sz, (b.x1 - b.x0) * sx, (b.z1 - b.z0) * sz); }
+  const tex = new THREE.CanvasTexture(c); tex.flipY = false; tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false;
+  aoUniforms.uAOMap.value = tex;
+}
+// ---- flowing lava: dark crust drifting over bright molten cracks, pulsing; also the lava sea far below the islands ----
+const fogShader = (uniforms, body) => new THREE.ShaderMaterial({ uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, uniforms]), fog: true,
+  vertexShader: "varying vec3 vWP; varying vec2 vUv;\n#include <fog_pars_vertex>\nvoid main() { vUv = uv; vec4 wp = modelMatrix * vec4(position, 1.0); vWP = wp.xyz; vec4 mvPosition = viewMatrix * wp; gl_Position = projectionMatrix * mvPosition;\n#include <fog_vertex>\n}",
+  fragmentShader: `varying vec3 vWP; varying vec2 vUv;
+#include <fog_pars_fragment>
+float h21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y); }
+float fbm(vec2 p) { return vn(p) * 0.5 + vn(p * 2.03 + 7.1) * 0.28 + vn(p * 4.1 + 3.3) * 0.14 + vn(p * 8.3 + 1.7) * 0.08; }
+${body}` });
+const LAVA_BODY = `uniform float uT, uScale, uBright;
+void main() {
+  vec2 p = vWP.xz * uScale; float a = fbm(p + vec2(uT * 0.13, uT * 0.08));
+  float n = fbm(p * 1.6 + a * 1.8 - vec2(uT * 0.1, -uT * 0.06));
+  float cracks = smoothstep(0.42, 0.7, n);
+  vec3 c = mix(vec3(0.28, 0.04, 0.05), vec3(1.0, 0.32, 0.06), cracks);
+  c = mix(c, vec3(1.0, 0.86, 0.45), smoothstep(0.68, 0.9, n));
+  c *= uBright * (0.92 + 0.08 * sin(uT * 2.2 + a * 7.0));
+  gl_FragColor = vec4(c, 1.0);
+#include <fog_fragment>
+}`;
+const lavaMat = fogShader({ uT: { value: 0 }, uScale: { value: 0.45 }, uBright: { value: 2.3 } }, LAVA_BODY);
+for (const L of lavaPools) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(L.x1 - L.x0, L.z1 - L.z0), lavaMat);
+  m.rotation.x = -Math.PI / 2; m.position.set((L.x0 + L.x1) / 2, L.y, (L.z0 + L.z1) / 2); scene.add(m);
+}
+// pools of lamplight on the ground under every street lamp (one instanced mesh)
+if (lampPools.length) {
+  const pools = new THREE.InstancedMesh(new THREE.CircleGeometry(2.6, 24).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ map: softDot, color: 0xff9a4a, transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending, depthWrite: false }), lampPools.length);
+  const mt = new THREE.Matrix4(); lampPools.forEach(([x, y, z], i) => { mt.makeTranslation(x, y + 0.04, z); pools.setMatrixAt(i, mt); }); scene.add(pools);
+}
+// soft round particles with their own size and fade (smoke, ash, lava sparks)
+const PX_SCALE = { value: 600 };
+function softPoints(n, color, additive) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+  g.setAttribute("aSize", new THREE.BufferAttribute(new Float32Array(n), 1));
+  g.setAttribute("aAlpha", new THREE.BufferAttribute(new Float32Array(n), 1));
+  const m = new THREE.ShaderMaterial({
+    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uMap: { value: softDot }, uColor: { value: new THREE.Color(color) } }]),
+    vertexShader: "attribute float aSize; attribute float aAlpha; varying float vA; uniform float uPx;\n#include <fog_pars_vertex>\nvoid main() { vA = aAlpha; vec4 mvPosition = modelViewMatrix * vec4(position, 1.0); gl_PointSize = aSize * uPx / max(0.1, -mvPosition.z); gl_Position = projectionMatrix * mvPosition;\n#include <fog_vertex>\n}",
+    fragmentShader: "uniform sampler2D uMap; uniform vec3 uColor; varying float vA;\n#include <fog_pars_fragment>\nvoid main() { float a = texture2D(uMap, gl_PointCoord).a * vA; if (a < 0.01) discard; gl_FragColor = vec4(uColor, a);\n#include <fog_fragment>\n}",
+    transparent: true, depthWrite: false, fog: true, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending });
+  m.uniforms.uPx = PX_SCALE; m.uniforms.uMap = { value: softDot }; // shared, not copied (a copied texture would never upload)
+  const pts = new THREE.Points(g, m); pts.frustumCulled = false; scene.add(pts); FX.particles.push(pts);
+  return { pts, pos: g.attributes.position, size: g.attributes.aSize, alpha: g.attributes.aAlpha, n, life: new Float32Array(n), seed: Float32Array.from({ length: n }, () => Math.random()) };
+}
+const SMOKE_PER = 9;
+const smoke = smokeSpots.length ? softPoints(smokeSpots.length * SMOKE_PER, 0x3a2632, false) : null;
+if (smoke) for (let i = 0; i < smoke.n; i++) smoke.life[i] = (i % SMOKE_PER) / SMOKE_PER;
+const ash = softPoints(240, 0xb8a4a8, false);
+for (let i = 0; i < ash.n; i++) { ash.pos.setXYZ(i, rnd(-26, 26), rnd(-4, 16), rnd(-26, 26)); ash.size.setX(i, rnd(0.05, 0.12)); ash.alpha.setX(i, rnd(0.35, 0.75)); }
+const lavaSparks = lavaPools.length ? softPoints(110, new THREE.Color(0xff8a3c).multiplyScalar(2.4), true) : null;
+// ---- the far horizon: two layers of jagged hills and spires, the far one paler in the haze ----
+function horizonBand(radius, height, base, color, seed, spires) {
+  const c = document.createElement("canvas"); c.width = 2048; c.height = 256; const g = c.getContext("2d");
+  let s = seed; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const ph = [r() * 6, r() * 6, r() * 6];
+  g.fillStyle = "#fff"; g.beginPath(); g.moveTo(0, 256);
+  for (let x = 0; x <= 2048; x += 8) { const u = x / 2048 * Math.PI * 2;
+    const h = 70 + Math.sin(u * 3 + ph[0]) * 26 + Math.sin(u * 7 + ph[1]) * 14 + Math.sin(u * 17 + ph[2]) * 6; g.lineTo(x, 256 - h); }
+  g.lineTo(2048, 256); g.closePath(); g.fill();
+  for (let i = 0; i < spires; i++) { const x = r() * 2048, w = 6 + r() * 14, h = 90 + r() * 120; g.beginPath(); g.moveTo(x - w, 256); g.lineTo(x - w * 0.6, 256 - h * 0.7); g.lineTo(x, 256 - h); g.lineTo(x + w * 0.6, 256 - h * 0.7); g.lineTo(x + w, 256); g.fill(); }
+  const tex = new THREE.CanvasTexture(c); tex.wrapS = THREE.RepeatWrapping;
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, height, 64, 1, true),
+    new THREE.MeshBasicMaterial({ color, alphaMap: tex, transparent: true, side: THREE.BackSide, fog: false, depthWrite: false }));
+  m.userData.base = base; m.renderOrder = -2; scene.add(m); return m;
+}
+const horizon = [horizonBand(1150, 260, 40, 0x6a2020, 11, 26), horizonBand(1000, 200, 20, 0x2e0c10, 29, 40)];
+// a big soft haze around the moon
+const moonHaze = new THREE.Mesh(new THREE.CircleGeometry(190, 48), new THREE.MeshBasicMaterial({ map: softDot, color: new THREE.Color(0xff7a48).multiplyScalar(0.7), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, toneMapped: false }));
+scene.add(moonHaze);
+// moves the smoke, ash and sparks, the lava, and keeps the sky layers centred on the camera (called once a frame)
+function updateLook(dt, t) {
+  lavaMat.uniforms.uT.value = t;
+  PX_SCALE.value = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360));
+  for (const h of horizon) h.position.set(camera.position.x, h.userData.base, camera.position.z);
+  moonHaze.position.copy(moon.position).addScaledVector(_lk.copy(moon.position).sub(camera.position).normalize(), 5); moonHaze.lookAt(camera.position);
+  if (!Q.fx) return;
+  if (smoke) { // each chimney: puffs rise, drift with the wind, grow and fade
+    for (let i = 0; i < smoke.n; i++) {
+      let l = smoke.life[i] + dt / (3.2 + smoke.seed[i] * 1.2); if (l > 1) l -= 1; smoke.life[i] = l;
+      const sp = smokeSpots[(i / SMOKE_PER) | 0], k = smoke.seed[i];
+      smoke.pos.setXYZ(i, sp[0] + l * l * 2.6 + Math.sin(t * 0.7 + k * 9) * 0.25 * l, sp[1] + l * 3.2, sp[2] + l * 0.9 + Math.cos(t * 0.5 + k * 7) * 0.25 * l);
+      smoke.size.setX(i, 0.45 + l * 1.9); smoke.alpha.setX(i, Math.sin(Math.PI * Math.min(1, l * 1.25)) * 0.5);
+    }
+    smoke.pos.needsUpdate = smoke.size.needsUpdate = smoke.alpha.needsUpdate = true;
+  }
+  // ash flakes drifting down and sideways around you
+  for (let i = 0; i < ash.n; i++) {
+    const k = ash.seed[i]; let x = ash.pos.getX(i) + (0.35 + Math.sin(t * 0.6 + k * 20) * 0.5) * dt, y = ash.pos.getY(i) - (0.35 + k * 0.45) * dt, z = ash.pos.getZ(i) + Math.cos(t * 0.4 + k * 13) * 0.4 * dt;
+    if (Math.abs(x - p.x) > 26 || Math.abs(z - p.z) > 26 || y < p.y - 5) { x = p.x + rnd(-26, 26); z = p.z + rnd(-26, 26); y = p.y + rnd(8, 16); }
+    ash.pos.setXYZ(i, x, y, z);
+  }
+  ash.pos.needsUpdate = true;
+  if (lavaSparks) { // embers spitting up off any lava near you
+    let near = null, nd = 60;
+    for (const L of lavaPools) { const d = Math.hypot(clamp(p.x, L.x0, L.x1) - p.x, clamp(p.z, L.z0, L.z1) - p.z); if (d < nd) { nd = d; near = L; } }
+    for (let i = 0; i < lavaSparks.n; i++) {
+      let l = lavaSparks.life[i] + dt / (0.9 + lavaSparks.seed[i]);
+      if (l >= 1 || lavaSparks.alpha.getX(i) === 0) { l = 0;
+        if (near) { const x = clamp(p.x + rnd(-30, 30), near.x0, near.x1), z = clamp(p.z + rnd(-30, 30), near.z0, near.z1); lavaSparks.pos.setXYZ(i, x, near.y, z); lavaSparks.size.setX(i, rnd(0.06, 0.14)); }
+      }
+      lavaSparks.life[i] = l; const k = lavaSparks.seed[i];
+      if (near) { lavaSparks.pos.setY(i, lavaSparks.pos.getY(i) + dt * (1.6 + k * 2.2) * (1 - l)); lavaSparks.pos.setX(i, lavaSparks.pos.getX(i) + Math.sin(t * 3 + k * 30) * dt * 0.4); }
+      lavaSparks.alpha.setX(i, near ? Math.max(0.001, (1 - l) * Math.min(1, l * 8)) : 0);
+    }
+    lavaSparks.pos.needsUpdate = lavaSparks.size.needsUpdate = lavaSparks.alpha.needsUpdate = true;
+  }
+}
+const _lk = new THREE.Vector3();
+
 // grab marker: a small glowing ring on whatever the tail would latch onto right now (shown while a swing is ready)
 const aimMark = new THREE.Mesh(new THREE.RingGeometry(0.32, 0.44, 28),
   new THREE.MeshBasicMaterial({ color: new THREE.Color(0x8ff3ff).multiplyScalar(1.6), transparent: true, opacity: 0, depthTest: false, depthWrite: false, toneMapped: false }));
@@ -576,25 +864,24 @@ if (!shards.length) $("shchip").style.display = "none";
   scene.add(lamps);
 }
 const CX = 0, CZ = -10; // rough centre of the playground, for the scenery around it
-// ember-lit cloud sea
+// basalt crags rising out of the lava sea: low under the islands (so they never poke into the town), taller far out
 {
-  const geo = new THREE.SphereGeometry(1, 10, 6), n = 520; // soft toon blobs: low-poly is invisible here
-  const clouds = new THREE.InstancedMesh(geo, toon(0xffffff), n);
-  const mtx = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), col = new THREE.Color();
-  const tints = [0xffcfb8, 0xffb4a2, 0xf3a0a8, 0xffdcc4];
+  const geo = new THREE.ConeGeometry(1, 1, 7, 3).translate(0, 0.5, 0);
+  { const pa = geo.attributes.position; for (let i = 0; i < pa.count; i++) { const y = pa.getY(i); if (y > 0.02 && y < 0.98) { const k = 1 + (Math.sin(i * 12.9898) * 43758.5453 % 1) * 0.35; pa.setX(i, pa.getX(i) * k); pa.setZ(i, pa.getZ(i) * k); } } geo.computeVertexNormals(); }
+  const n = 260, crags = new THREE.InstancedMesh(geo, new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: ramp }), n);
+  const mtx = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), ps = new THREE.Vector3(), col = new THREE.Color(), e = new THREE.Euler();
+  const tints = [0x2a1016, 0x3a161a, 0x220e14, 0x4a1c1c];
   for (let i = 0; i < n; i++) {
-    const near = i < 220, a = rnd(0, TAU), rad = near ? Math.sqrt(Math.random()) * 120 : rnd(110, 340);
-    const x = CX + Math.cos(a) * rad, z = CZ + Math.sin(a) * rad, y = near ? rnd(-34, -24) : rnd(-40, -8);
-    const r = near ? rnd(5, 11) : rnd(8, 22);
-    p.set(x, y, z); s.set(r * 1.4, r * 0.75, r);
-    mtx.compose(p, q, s); clouds.setMatrixAt(i, mtx);
-    clouds.setColorAt(i, col.set(tints[i % 4]));
+    const near = i < 120, a = rnd(0, TAU), rad = near ? rnd(20, 185) : rnd(200, 360); // the town reaches ~150 m out: tall ones stay well clear
+    const top = near ? rnd(-24, -10) : rnd(-18, 28), w = near ? rnd(4, 10) : rnd(8, 22);
+    ps.set(CX + Math.cos(a) * rad, -34, CZ + Math.sin(a) * rad); s.set(w, top + 34, w * rnd(0.7, 1.2));
+    q.setFromEuler(e.set(rnd(-0.08, 0.08), rnd(0, TAU), rnd(-0.08, 0.08)));
+    mtx.compose(ps, q, s); crags.setMatrixAt(i, mtx); crags.setColorAt(i, col.setHex(tints[i % 4]));
   }
-  scene.add(clouds);
-}
-// dark towers with rounded spires and ember lights, in a ring around the playground
+  scene.add(crags);
+}// dark towers with rounded spires and ember lights, in a ring around the playground
 {
-  const tints = [0x4a1d3a, 0x5e2748, 0x3e1832, 0x6b2a4f, 0x532040];
+  const tints = [0x3a1418, 0x4a1a1e, 0x2e1014, 0x55201f, 0x421619];
   const tops = [], spires = [];
   // all 120 towers are one instanced mesh (was 120 separate meshes = 120 draw calls); far enough away that the
   // stretched corner rounding doesn't show
@@ -608,14 +895,15 @@ const CX = 0, CZ = -10; // rough centre of the playground, for the scenery aroun
     tops.push([x, -60 + h + sh + 0.5, z]);
   }
   scene.add(towerMesh);
-  const spireMesh = new THREE.InstancedMesh(new THREE.ConeGeometry(1, 1, 10, 1).translate(0, 0.5, 0), toon(0x3a1630), spires.length);
+  const spireMesh = new THREE.InstancedMesh(new THREE.ConeGeometry(1, 1, 10, 1).translate(0, 0.5, 0), toon(0x2a0e12), spires.length);
   const mtx = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), ps = new THREE.Vector3();
   spires.forEach((s, i) => { mtx.compose(ps.set(s[0], s[1] - 0.2, s[2]), q, sc.set(s[3], s[4], s[3])); spireMesh.setMatrixAt(i, mtx); });
   scene.add(spireMesh);
   const lights = new THREE.InstancedMesh(new THREE.SphereGeometry(0.6, 8, 6), glow(0xff8a3c, 2.6), tops.length);
   tops.forEach((t, i) => { mtx.makeTranslation(t[0], t[1], t[2]); lights.setMatrixAt(i, mtx); });
   scene.add(lights);
-  const sea = new THREE.Mesh(new THREE.PlaneGeometry(1400, 1400), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff5a2a).multiplyScalar(1.15) }));
+  // the lava sea far below the islands, flowing like the canals (big, slow swirls)
+  const sea = new THREE.Mesh(new THREE.PlaneGeometry(1400, 1400), fogShader({ uT: lavaMat.uniforms.uT, uScale: { value: 0.04 }, uBright: { value: 1.7 } }, LAVA_BODY));
   sea.rotation.x = -Math.PI / 2; sea.position.set(CX, -31, CZ); scene.add(sea);
 }
 // floating lanterns around the islands
@@ -648,7 +936,10 @@ const JACKET = 0x3b1d3c, DARK = 0x1f0f1c, OBSIDIAN = 0x1c0e1a, BONE = 0xfff0d8, 
 const _a = new THREE.Vector3(), _rw = new THREE.Vector3(), _t = new THREE.Vector3(), _n = new THREE.Vector3(), _b = new THREE.Vector3();
 const _pos = new THREE.Vector3(), _q = new THREE.Quaternion(), _scl = new THREE.Vector3(), _right = new THREE.Vector3();
 let chainSeed = 0;
+// how big Wick is drawn (looks only: his hitbox, jumps and reach are unchanged). An imp should be small next to a house.
+const WICK_SCALE = 0.8;
 function makeChain(o) {
+  o = { ...o }; for (const k of ["segL", "r0", "r1", "w0", "w1"]) if (o[k] !== undefined) o[k] *= WICK_SCALE; // chains are in world space: size them with him
   const c = Object.assign({ pts: [], prev: [], aPrev: new THREE.Vector3(), init: false, seed: (chainSeed += 1.7),
     anchorL: new THREE.Vector3(...o.anchor), restL: new THREE.Vector3(...o.rest).normalize(), keep: 0, wobble: 0, twist: 0 }, o);
   for (let i = 0; i < o.n; i++) { c.pts.push(new THREE.Vector3()); c.prev.push(new THREE.Vector3()); }
@@ -790,6 +1081,7 @@ function drawChain(c, right, t, lenScale = 1) {
 
 function makeRunner() {
   const root = new THREE.Group(), rig = new THREE.Group(); rig.position.y = 1.0; root.add(rig);
+  root.scale.setScalar(WICK_SCALE); // he is modelled at 1.8 m (flame included); drawn smaller so the town reads at the right size
   const body = new THREE.Group(); body.position.y = -1.206; rig.add(body); // boots rest exactly on the ground
   // cropped jacket over a slim frame
   part(cap(0.2, 0.24), JACKET, body, 0, 1.13, 0).scale.set(1.15, 1, 0.85);
@@ -846,7 +1138,7 @@ function makeRunner() {
   trGeo.setIndex(trIdx);
   const trail = new THREE.Mesh(trGeo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
   trail.frustumCulled = false; scene.add(trail);
-  return { root, rig, body, head, armL, armR, legL, legR, kneeL, kneeR, chains, tip, trail, trPts: Array.from({ length: TR }, () => new THREE.Vector3()), trOn: 0, trInit: false, cols: [{ c: new THREE.Vector3(), r: 0.27 }, { c: new THREE.Vector3(), r: 0.17 }, { c: new THREE.Vector3(), r: 0.25 }],
+  return { root, rig, body, head, armL, armR, legL, legR, kneeL, kneeR, chains, tip, trail, trPts: Array.from({ length: TR }, () => new THREE.Vector3()), trOn: 0, trInit: false, cols: [{ c: new THREE.Vector3(), r: 0.27 * WICK_SCALE }, { c: new THREE.Vector3(), r: 0.17 * WICK_SCALE }, { c: new THREE.Vector3(), r: 0.25 * WICK_SCALE }],
     colL: [new THREE.Vector3(0, 1.12, 0), new THREE.Vector3(0, 0.86, 0), new THREE.Vector3(0, 1.58, 0)], lean: 0, sq: 0, sqV: 0, roll: 0 };
 }
 // Runs every frame after Wick has been posed. hs = horizontal speed, flow = combo: the flame grows and burns brighter with both.
@@ -874,20 +1166,22 @@ function updateWick(r, dt, t, hs, flow, dashing, vel, gliding) {
   r.tip.position.copy(tipP); r.tip.lookAt(C.tail.pts[C.tail.n - 2]);
   // the tail tip shows your swing: a bright ember when it's ready, a dull coal once spent, and a pop when it comes back
   if (typeof p !== "undefined" && p) { const ready = p.swingCharge !== false || p.swing, fl2 = p.tipFlash || 0; p.tipFlash = Math.max(0, fl2 - dt * 3);
-    r.tip.material.color.setHex(ready ? 0xff9a3c : 0x4a2a22).multiplyScalar(ready ? 2.6 + fl2 * 4 : 1); r.tip.scale.set(1, 1.3, 0.5).multiplyScalar((ready ? 1.3 : 0.8) + fl2 * 1.5); }
+    r.tip.material.color.setHex(ready ? 0xff9a3c : 0x4a2a22).multiplyScalar(ready ? 2.6 + fl2 * 4 : 1); r.tip.scale.set(1, 1.3, 0.5).multiplyScalar(((ready ? 1.3 : 0.8) + fl2 * 1.5) * WICK_SCALE); }
   // ember trail: fades in at high speed / gliding, follows the tail tip's real path
-  r.trOn = lerp(r.trOn, clamp((sp - 13) / 8, 0, 1) + (gliding ? 0.8 : 0) + (dashing ? 1 : 0), 1 - Math.exp(-dt * 6));
+  // on a swing the tail tip is pinned to the grab point, so the streak comes off his hips instead and traces the arc
+  const swinging = typeof p !== "undefined" && p && !!p.swing, src = swinging ? r.cols[1].c : tipP;
+  r.trOn = lerp(r.trOn, clamp((sp - 13) / 8, 0, 1) + (gliding ? 0.8 : 0) + (dashing ? 1 : 0) + (swinging ? 0.9 : 0), 1 - Math.exp(-dt * 6));
   const P = r.trPts, TR = P.length;
-  if (!r.trInit || P[0].distanceTo(tipP) > 3) { P.forEach(v => v.copy(tipP)); r.trInit = true; }
+  if (!r.trInit || P[0].distanceTo(src) > 3 || swinging !== r.trSwing) { P.forEach(v => v.copy(src)); r.trInit = true; r.trSwing = swinging; }
   for (let i = TR - 1; i > 0; i--) P[i].lerp(P[i - 1], Math.min(1, dt * 40));
-  P[0].copy(tipP);
+  P[0].copy(src);
   const pos = r.trail.geometry.attributes.position, col = r.trail.geometry.attributes.color, on = Math.min(1, r.trOn);
   r.trail.visible = on > 0.02;
   if (r.trail.visible) {
     for (let i = 0; i < TR; i++) {
       const a = P[Math.max(0, i - 1)], b = P[Math.min(TR - 1, i + 1)];
       _t.subVectors(b, a); _cam.subVectors(camera.position, P[i]); _n.crossVectors(_t, _cam); if (_n.lengthSq() < 1e-8) _n.set(0, 1, 0); _n.normalize();
-      const u = i / (TR - 1), w = 0.07 * (1 - u) * on, k = (1 - u) * (1 - u) * on;
+      const u = i / (TR - 1), w = 0.07 * WICK_SCALE * (1 - u) * on, k = (1 - u) * (1 - u) * on;
       pos.setXYZ(i * 2, P[i].x - _n.x * w, P[i].y - _n.y * w, P[i].z - _n.z * w);
       pos.setXYZ(i * 2 + 1, P[i].x + _n.x * w, P[i].y + _n.y * w, P[i].z + _n.z * w);
       for (const j of [0, 1]) col.setXYZ(i * 2 + j, 2.4 * k, 0.9 * k, 0.3 * k);
@@ -899,6 +1193,13 @@ function updateWick(r, dt, t, hs, flow, dashing, vel, gliding) {
 // Each joint is a critically damped spring chasing its target pose: it starts moving on the very same frame
 // (no input delay) but accelerates and settles smoothly instead of snapping. Positive x-rotation = limb swings forward;
 // knees (kl/kr) bend with negative values (shin folds back).
+// swing silhouettes (arm x: + swings forward/up, pi = straight overhead; z: + out to the side. leg x: + forward; knee: - bends)
+const SWING_POSES = {
+  hero:    { lx: 1.15, kl: -1.5, rx: -0.45, kr: -0.35, alx: 2.85, alz: 0.12, arx: -0.8, arz: -0.75, armPump: 0.3, lean: -0.1, twist: 0.18 }, // one arm reaching for the swing point, the other flung back; front knee up, back leg long
+  arch:    { lx: -0.35, kl: -0.45, rx: -0.2, kr: -0.7, alx: -1.25, alz: 0.3, arx: -1.25, arz: -0.3, armPump: 0.25, lean: -0.35, twist: 0 },   // superhero: arms swept back, legs together trailing, chest leading
+  trapeze: { lx: 0.35, kl: -0.45, rx: 0.25, kr: -0.35, alx: 2.9, alz: 0.1, arx: 2.9, arz: -0.1, armPump: 0.15, lean: 0, twist: 0 },        // both arms up to the swing point, legs together, piking on the rise
+};
+let lastSwingPose = null;
 const POSE_KEYS = ["clawS", "lx", "rx", "lz", "rz", "kl", "kr", "alx", "arx", "alz", "arz", "lean", "rigY", "twist", "roll"];
 const strideAmp = (speed) => clamp(0.4 + speed / RUN * 0.6, 0.4, 1.15); // short quick steps when slow, long strides at speed
 function pose(r, code, phase, speed, wallSide = 0, dt = 1 / 60, vy = 0) {
@@ -933,14 +1234,19 @@ function pose(r, code, phase, speed, wallSide = 0, dt = 1 / 60, vy = 0) {
   else if (code === 7) { Object.assign(T, { lx: 0.05, rx: -0.05, kl: -0.06, kr: -0.06, alz: 0.15, arz: -0.15, rigY: 1.0 + Math.sin(phase * 0.3) * 0.02 }); w = 12; }
   else if (code === 8) { Object.assign(T, { lx: 0.5, kl: -0.35, rx: -0.7, kr: -1.3, alx: -1.25, arx: -1.25, alz: 0.45, arz: -0.45, lean: -0.55, rigY: 0.95 }); w = 26; } // dash: arms swept back, diving forward
   else if (code === 9) { Object.assign(T, { lx: 1.5, kl: -1.9, rx: 0.2, kr: -0.4, alx: 0.5, arx: 0.5, alz: 0.35, arz: -0.35, lean: -0.4, rigY: 0.92 }); w = 26; } // mantle: knee up onto the ledge, hands pushing down
-  else if (code === 10) { // swing: lean into the drop with legs trailing, tuck tight through the bottom, legs swing up after
-    const down = clamp(-vy / 9, 0, 1), up = clamp(vy / 9, 0, 1), bottom = clamp(1 - Math.abs(vy) / 5, 0, 1);
-    Object.assign(T, { lx: -0.35 * down + 1.3 * bottom + 0.9 * up, rx: -0.55 * down + 1.1 * bottom + 0.7 * up,
-      kl: -0.25 - 1.6 * bottom - 0.6 * up, kr: -0.4 - 1.5 * bottom - 0.5 * up, alx: -0.7 * down + 0.4 * up, arx: -0.7 * down + 0.4 * up,
-      alz: 1.0 + 0.3 * down, arz: -1.0 - 0.3 * down, lean: -0.45 * down + 0.25 * up, rigY: 1.0 - bottom * 0.05 });
-    w = 13;
+  else if (code === 10 || code === 11) { // swing (10) and just after letting go (11). A strong base silhouette (SWING_POSE)
+    // with the pump laid on top, driven smoothly by where he is in the swing (u: -1 dropping in, +1 swinging up out of it)
+    const u = clamp((typeof render !== "undefined" && render.swingU) || 0, -1, 1);
+    const k = u * 0.5;                                   // pump: legs forward / arms back on the rise, the reverse on the drop
+    const flutter = Math.sin(phase * 1.7) * 0.05;
+    const P = SWING_POSES[p && p.swingPose] || SWING_POSES.hero; // picked at random for each swing (see tryHook)
+    Object.assign(T, {
+      lx: P.lx + k * 0.8 + flutter, rx: P.rx + k * 0.8 - flutter, kl: P.kl + Math.abs(k) * -0.3, kr: P.kr + Math.abs(k) * -0.3,
+      alx: P.alx - k * P.armPump, arx: P.arx - k * P.armPump, alz: P.alz, arz: P.arz,
+      lean: P.lean + k * 0.15, rigY: 1.0, twist: P.twist + u * 0.08 });
+    if (code === 11) { T.lean *= 0.5; } // let go: the shape holds a moment, then melts into the air pose
+    w = code === 10 ? 16 : 10;
   }
-  else if (code === 11) { Object.assign(T, { lx: -0.35, rx: -0.6, kl: -0.1, kr: -0.25, alx: -0.3, arx: -0.3, alz: 2.4, arz: -2.4, lean: -0.3, rigY: 1.04 }); w = 18; } // fling: stretched out, arms wide
   else if (code === 13) { Object.assign(T, { lx: -0.35, rx: 0.25, kl: -0.15, kr: -0.5, alx: 1.1, arx: 0.7, alz: 0.4, arz: -0.4, lean: -0.15, rigY: 1.06 }); w = 30; } // push-off
   else if (code === 14) { Object.assign(T, { lx: 1.0, rx: 0.8, kl: -1.5, kr: -1.3, alx: -0.7, arx: -0.7, alz: 0.5, arz: -0.5, lean: -0.25, rigY: 0.9 }); w = 22; }  // coiled for the next jump
   else if (code === 12) { Object.assign(T, { lx: 0.7, kl: -1.2, rx: -0.4, kr: -0.5, alx: 0.6, arx: 0.3, alz: 0.9, arz: -0.7, lean: 0.25, rigY: 0.82, twist: 0.25 }); w = 24; } // skid: braced, leaning back
@@ -1025,7 +1331,7 @@ function resetLine(m, init) { const a = rnd(0, TAU), r = rnd(2.5, 7); m.position
 for (let i = 0; i < 46; i++) { const m = new THREE.Mesh(lineGeo, new THREE.MeshBasicMaterial({ color: 0xffe0c0, transparent: true, opacity: 0, fog: false, depthWrite: false })); lineGroup.add(m); lines.push(m); resetLine(m, true); }
 
 // ================= Audio: chill rock + soft effects =================
-let actx = null, master, musicBus, musicLP, sfxBus, windGain, windF, noiseBuf, nextNote = 0, step = 0;
+let actx = null, master, musicBus, musicLP, sfxBus, windGain, windF, noiseBuf, ambBus, ambWindF, nextNote = 0, step = 0;
 function initAudio() {
   if (actx) { if (actx.state === "suspended") actx.resume(); return; }
   const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
@@ -1043,6 +1349,15 @@ function initAudio() {
   windF = actx.createBiquadFilter(); windF.type = "bandpass"; windF.frequency.value = 500; windF.Q.value = 0.6;
   windGain = actx.createGain(); windGain.gain.value = 0;
   src.connect(windF); windF.connect(windGain); windGain.connect(sfxBus); src.start();
+  // hell ambience, always under everything: a deep rumble from the lava sea below and a slow hot wind that swells and fades
+  ambBus = actx.createGain(); ambBus.gain.value = 0; ambBus.connect(master);
+  const rumF = actx.createBiquadFilter(); rumF.type = "lowpass"; rumF.frequency.value = 85; rumF.Q.value = 0.7;
+  const rumG = actx.createGain(); rumG.gain.value = 0.55; src.connect(rumF); rumF.connect(rumG); rumG.connect(ambBus);
+  ambWindF = actx.createBiquadFilter(); ambWindF.type = "bandpass"; ambWindF.frequency.value = 340; ambWindF.Q.value = 1.3;
+  const lfo = actx.createOscillator(), lfoG = actx.createGain(); lfo.frequency.value = 0.07; lfoG.gain.value = 140; lfo.connect(lfoG); lfoG.connect(ambWindF.frequency); lfo.start();
+  const swell = actx.createGain(), swellLfo = actx.createOscillator(), swellG = actx.createGain(); swell.gain.value = 0.07;
+  swellLfo.frequency.value = 0.045; swellG.gain.value = 0.05; swellLfo.connect(swellG); swellG.connect(swell.gain); swellLfo.start();
+  src.connect(ambWindF); ambWindF.connect(swell); swell.connect(ambBus);
 }
 function tone(f, dur, type, vol, { slide = 0, at = 0, dest = null, attack = 0.005 } = {}) {
   if (!actx) return;
@@ -1205,7 +1520,6 @@ const sfx = {
   ring: () => { hiss(0.7, 0.1, 250, { to: 1200, q: 0.6, attack: 0.08 }); hiss(0.5, 0.04, 2500, { type: "highpass", attack: 0.1 }); },   // updraft / hoop: a gust
   perfect: () => { hiss(0.06, 0.08, 5000, { type: "highpass" }); hiss(0.6, 0.11, 400, { to: 2200, q: 0.8, attack: 0.05 }); tone(55, 0.35, "sine", 0.12, { slide: -15, attack: 0.03 }); }, // air cracks as you whip off
   shard: () => { const n = actx && actx.currentTime; if (!n) return; for (let i = 0; i < 3; i++) tone(2400 + Math.random() * 1800, 0.3 + i * 0.12, "sine", 0.025, { at: n + i * 0.05 }); hiss(0.4, 0.03, 6000, { type: "highpass", attack: 0.02 }); }, // glassy clink
-  shimmer: (k) => { const n = actx && actx.currentTime; if (!n) return; for (let i = 0; i < 2; i++) tone(3000 + Math.random() * 1500, 0.6, "sine", 0.006 + 0.014 * k, { at: n + i * 0.09, attack: 0.05 }); }, // a nearby shard, faintly
   trick: (n) => { hiss(0.2, 0.05 + 0.01 * n, 1200, { to: 600, q: 0.8 }); tone(75, 0.2, "sine", 0.1 + 0.03 * n, { slide: -30 }); },    // stuck the landing: cloth settles, weight lands
   spin: (type, w = 0) => { const d = 0.28 / (1 + w * 0.5); hiss(d, 0.05 + 0.02 * w, type === "spin" ? 900 : 600, { to: type === "spin" ? 2000 : 1400, q: 1.1, attack: d * 0.6 }); }, // each rotation whips the air
   wipe: () => { const n = actx && actx.currentTime; tone(90, 0.3, "sine", 0.15, { slide: -40 }); hiss(0.45, 0.08, 800, { to: 300, q: 0.7 }); hiss(0.12, 0.05, 400, { type: "lowpass", at: n && n + 0.15 }); }, // a tumble
@@ -1427,7 +1741,9 @@ function tryHook() {
   const sp3 = Math.hypot(p.vx, p.vy, p.vz) || 1, along = (dx * p.vx + dy * p.vy + dz * p.vz) / sp3;
   const perp = Math.sqrt(Math.max(0, d * d - Math.max(0, along) ** 2));
   const hsIn = Math.hypot(p.vx, p.vz);
-  p.swing = { h: anc, g: vis, ring: g.ring, L: clamp(d + 0.35, 1.6, ROPE_MAX), // a little slack: the tail gives, then pulls taut
+  const prevPose = lastSwingPose;
+  { const opts = Object.keys(SWING_POSES).filter((k) => k !== lastSwingPose); p.swingPose = lastSwingPose = opts[Math.floor(Math.random() * opts.length)]; } // a different swing pose every time, never the last one again (kept across respawns)
+  p.swing = { prevPose, h: anc, g: vis, ring: g.ring, L: clamp(d + 0.35, 1.6, ROPE_MAX), // a little slack: the tail gives, then pulls taut
     Lmin: clamp(Math.min(d + 0.5, dy + 1.2, anc.y - 1.45 - Math.max(groundUnder(anc.x, anc.z, anc.y), safe.y)), 1.8, ROPE_MAX), // low point clears the ground under it AND the level you took off from (so you don't clip the far edge of a gap)
     t: 0, in: Math.max(hsIn, 10), y0: p.y, give: 1, mom: (p.momT || 0) > 0 }; // mom: came in off a dash or slide
   // (no velocity change on the grab itself: your momentum carries on untouched and the tail eases in over the next moment,
@@ -1509,6 +1825,7 @@ function swingStep(dt) {
 function releaseSwing(jumped, auto) {
   const s = p.swing; if (!s) return;
   p.swing = null; p.swingCD = 0.12; p.swingEndT = clock;
+  if (s.t < 0.1) lastSwingPose = s.prevPose; // too short to be seen: it doesn't count as the last pose shown
   // the release sweet spot: let go on the way up, about 25 to 60 degrees past the bottom
   const perfect = !auto && s.up && s.rise > 0.08 && s.rise < 0.5;
   if (jumped) p.vy = Math.max(p.vy, 0) + JUMP * 0.7;
@@ -1866,10 +2183,6 @@ function update(dt) {
   }
   // what a grab would latch onto right now (drawn as the grab marker)
   p.aim = !p.swing && p.swingCharge !== false && p.stumbleT <= 0 ? findGrab() : null;
-  // ember shards hum softly when you're close to one you haven't found
-  { let near = 1e9; for (const s of shards) if (!s.got) near = Math.min(near, Math.hypot(p.x - s.x, p.y + 0.9 - s.y, p.z - s.z));
-    p.shardHumT = (p.shardHumT || 0) - dt;
-    if (near < 20 && p.shardHumT <= 0) { sfx.shimmer(1 - near / 20); p.shardHumT = 0.9 + near / 12; } }
   p.visOff *= Math.exp(-dt * 13); if (p.visOff < 0.002) p.visOff = 0;
 }
 function poseCode() {
@@ -1907,8 +2220,32 @@ function toMenu() { state = "menu"; if (locked()) document.exitPointerLock(); $(
 let last = performance.now();
 const mtx = new THREE.Matrix4(), _vel = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0), _lashB = new THREE.Vector3(), _lashD = new THREE.Vector3();
 const lash = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1, 6), glow(0xffa040, 3)); lash.visible = false; lash.frustumCulled = false; scene.add(lash);
+// ---- performance readout (F3) and a warning when the browser draws without the graphics card ----
+const GPU_NAME = (() => { try { const gl = renderer.getContext(), e = gl.getExtension("WEBGL_debug_renderer_info"); return e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : "unknown"; } catch { return "unknown"; } })();
+const SOFTWARE_GPU = /swiftshader|llvmpipe|software|basic render|softpipe/i.test(GPU_NAME);
+if (SOFTWARE_GPU) { // no graphics card in use: start at the cheapest settings, and tell the player how to fix it
+  Object.assign(Q, { dpr: 0.75, bloom: false, fx: false }); applyQuality();
+  const w = document.createElement("div");
+  w.textContent = "Your browser is drawing this game without your graphics card, so it will be slow. Turn on hardware acceleration (graphics acceleration) in your browser's settings and restart it.";
+  Object.assign(w.style, { position: "fixed", left: "50%", top: "14px", transform: "translateX(-50%)", maxWidth: "620px", padding: "10px 16px", background: "rgba(40,10,24,0.92)", color: "#ffd9b0", border: "1px solid #ff8a4a", borderRadius: "10px", font: "600 14px/1.4 system-ui, sans-serif", zIndex: 50, textAlign: "center" });
+  document.body.append(w);
+}
+const perfBox = document.createElement("div");
+Object.assign(perfBox.style, { position: "fixed", left: "10px", top: "10px", padding: "8px 10px", background: "rgba(10,4,10,0.8)", color: "#ffe2c8", font: "12px/1.45 ui-monospace, monospace", borderRadius: "8px", zIndex: 60, display: "none", whiteSpace: "pre", pointerEvents: "none" });
+document.body.append(perfBox);
+const PERF = { n: 0, acc: 0, worst: 0, t: 0 };
+addEventListener("keydown", (e) => { if (e.code === "F3") { e.preventDefault(); perfBox.style.display = perfBox.style.display === "none" ? "block" : "none"; } });
+function perfTick(gap) {
+  if (perfBox.style.display === "none") return;
+  PERF.n++; PERF.acc += gap; PERF.worst = Math.max(PERF.worst, gap); PERF.t += gap;
+  if (PERF.t < 500) return;
+  perfBox.textContent = `FPS ${(1000 * PERF.n / PERF.acc).toFixed(0)}   frame ${(PERF.acc / PERF.n).toFixed(1)} ms   worst ${PERF.worst.toFixed(0)} ms\n` +
+    `screen ${innerWidth}x${innerHeight} x${Q.dpr}   bloom ${Q.bloom ? "on" : "off"}   extras ${Q.fx ? "on" : "off"}\nGPU ${GPU_NAME}${SOFTWARE_GPU ? "  (SOFTWARE: no graphics card!)" : ""}`;
+  PERF.n = 0; PERF.acc = 0; PERF.worst = 0; PERF.t = 0;
+}
 function frame(now) {
   const gap = now - last;
+  perfTick(gap);
   tuneQuality(gap);
   const dt = Math.min(0.033, gap / 1000); last = now;
   update(dt); render(dt);
@@ -1943,15 +2280,30 @@ function render(dt) {
   // sliding on a slope: the body lies along the surface
   const f0 = fwd(), rise = p.onRamp ? p.onRamp.gx * f0.x + p.onRamp.gz * f0.z : 0;
   render.slopeTilt = lerp(render.slopeTilt || 0, p.onRamp && p.slideT > 0 ? Math.atan(rise) : 0, 1 - Math.exp(-dt * 10));
-  // on a swing his whole body hangs from the tail and swings with the arc (head toward the swing point), like a pendulum,
-  // instead of holding one stiff pose
-  let sw = 0;
-  if (p.swing) {
-    const a = p.swing.h, ff = fwd(), ax = a.x - p.x, az = a.z - p.z, ay = a.y - (p.y + 1.0);
-    sw = clamp(-Math.atan2(ax * ff.x + az * ff.z, Math.max(0.3, ay)) * 0.75, -1.1, 1.1);
-  }
-  render.swingPitch = lerp(render.swingPitch || 0, sw, 1 - Math.exp(-dt * (p.swing ? 10 : 6)));
-  runner.rig.rotation.set(runner.lean + render.accLean + render.slopeTilt + p.flip + render.swingPitch, p.spin, runner.roll + (p.cork || 0));
+  // SWING: one continuous pendulum motion. On the swing, his body lines up with the tail (it's rooted at his hips, so he
+  // hangs from it, head toward the swing point) and rotates smoothly with the arc as it goes round. A spring with momentum
+  // drives it, so he eases into the hang when the tail latches on (no wind-up that rocks him back), sweeps through the
+  // bottom, and when he lets go the rotation he already has carries on and settles upright (follow-through) instead of
+  // snapping to a new pose. His arms and legs trail the rotation a little (see the swing pose), which sells the weight.
+  const SP = render.sp || (render.sp = { a: 0, v: 0 });
+  { let goal = 0, w;
+    if (p.swing) {
+      const a = p.swing.h, ff = fwd(), ax = a.x - p.x, az = a.z - p.z, ay = a.y - (p.y + 1.0);
+      goal = clamp(-Math.atan2(ax * ff.x + az * ff.z, Math.max(0.3, ay)) * 0.95, -1.35, 1.35);
+      w = 9;
+    } else {
+      goal = p.grounded ? 0 : clamp(-hs * 0.012, -0.3, 0); // airborne: settle upright with a slight forward carry at speed
+      w = p.grounded ? 18 : 6;  // soft in the air (the swing's rotation flows on), firm on landing
+    }
+    const st = Math.min(dt, 0.05), e = Math.exp(-w * st), x = SP.a - goal, j = (SP.v + w * x) * st;
+    SP.a = goal + (x + j) * e; SP.v = (SP.v - w * j) * e;
+    if (!isFinite(SP.a) || !isFinite(SP.v) || state !== "play") { SP.a = 0; SP.v = 0; }
+    render.swingSpin = SP.v;
+    // where he is in the swing (drives the pumping pose): -1 dropping into the arc, +1 swinging up out of it. Taken from his
+    // vertical speed, smoothed, so every swing runs through the whole cycle however short it is
+    const uGoal = p.swing ? clamp(p.vy / 5, -1, 1) : 0;
+    render.swingU = lerp(render.swingU || 0, uGoal, 1 - Math.exp(-dt * (p.swing ? 18 : 4))); }
+  runner.rig.rotation.set(runner.lean + render.accLean + render.slopeTilt + p.flip + SP.a, p.spin, runner.roll + (p.cork || 0));
   const hk = 1 - Math.exp(-dt * 10);
   // the head cancels most of the body's twist, so it keeps looking where you're going (side slide, hip swing)
   render.headTurn = lerp(render.headTurn || 0, clamp(p.turnRate * 0.12, -0.55, 0.55), hk);
@@ -1980,7 +2332,11 @@ function render(dt) {
 
   // camera: orbit with the mouse; drifts behind you on its own when you're not using the mouse
   const k = 1 - Math.pow(0.002, dt);
-  camera.fov = lerp(camera.fov, clamp(62 + Math.max(0, hs - 6) * 0.75 + Math.max(0, -p.vy - 12) * 0.35 + p.fovKick * 7 + (p.gliding ? 4 : 0), 60, 94), k * 0.5); // speed FOV: wider the faster you go (and on long falls)
+  { // swing camera: eases out while you swing (more the faster), and peaks through the bottom of the arc where you move fastest
+    const sp = p.swing ? clamp(Math.hypot(hs, p.vy) / 16, 0, 1) : 0, bottom = p.swing ? 1 - Math.abs(render.swingU || 0) : 0;
+    render.swingCam = lerp(render.swingCam || 0, sp, 1 - Math.exp(-dt * (p.swing ? 4 : 2)));
+    render.swingBottom = lerp(render.swingBottom || 0, sp * bottom, 1 - Math.exp(-dt * 10)); }
+  camera.fov = lerp(camera.fov, clamp(62 + (render.swingBottom || 0) * 6 + Math.max(0, hs - 6) * 0.75 + Math.max(0, -p.vy - 12) * 0.35 + p.fovKick * 7 + (p.gliding ? 4 : 0), 60, 94), k * 0.5); // speed FOV: wider the faster you go (and on long falls)
   camera.updateProjectionMatrix();
   const tg = render.tg || (render.tg = new THREE.Vector3(p.x, p.y + 1.4, p.z));
   if (state === "menu") {
@@ -1991,8 +2347,8 @@ function render(dt) {
     if (!locked() && hs > 4 && clock - lastMouse > 1) { let d = p.facing - camYaw; d = Math.atan2(Math.sin(d), Math.cos(d)); camYaw += d * (1 - Math.exp(-dt * 1.6)); }
     const fk = 1 - Math.exp(-dt * 12);
     if (Math.abs(tg.x - p.x) + Math.abs(tg.y - p.y - 1.4) + Math.abs(tg.z - p.z) > 6) tg.set(p.x, p.y + 1.4, p.z); // respawn / reset: jump straight there instead of trailing through the ground
-    tg.x = lerp(tg.x, p.x, fk); tg.z = lerp(tg.z, p.z, fk); tg.y = lerp(tg.y, p.y + (p.slideT > 0 ? 0.9 : 1.4), 1 - Math.exp(-dt * 6));
-    const dist = 5.6 + clamp(hs - RUN, 0, 20) * 0.08 + (p.gliding ? 1 : 0);
+    tg.x = lerp(tg.x, p.x, fk); tg.z = lerp(tg.z, p.z, fk); tg.y = lerp(tg.y, p.y + (p.slideT > 0 ? 0.8 : 1.3), 1 - Math.exp(-dt * 6));
+    const dist = 6.1 + clamp(hs - RUN, 0, 20) * 0.08 + (p.gliding ? 1 : 0) + (render.swingCam || 0) * 1.5; // swinging: pull back to show the whole arc
     // camera collision: if a wall, roof or anything else is between Wick and where the camera wants to be, the camera
     // moves in front of it. It snaps in at once (never a frame inside a building) and eases back out once the view is clear.
     // Backed right up against a wall, there's no room behind: the camera rises over Wick's head and looks down instead
@@ -2043,7 +2399,7 @@ function render(dt) {
   }
   ffGeo.attributes.position.needsUpdate = true;
 
-  const lk = state === "play" ? clamp((hs - 18) / 12, 0, 1) : 0;
+  const lk = state === "play" ? Math.max(clamp((hs - 18) / 12, 0, 1), (render.swingBottom || 0) * 0.9) : 0; // also streak through the bottom of a swing
   lineGroup.visible = lk > 0; // 46 speed lines: skip drawing them entirely below line speed
   if (lk > 0) for (const m of lines) { m.position.z += dt * (25 + hs * 2); if (m.position.z > 2) resetLine(m, false); m.material.opacity = lk * 0.35; }
   if (shock.visible) { shock.userData.t += dt; const q = shock.userData.t / 0.45; shock.scale.setScalar(1 + q * 7); shock.material.opacity = 1 - q; if (q >= 1) shock.visible = false; }
@@ -2053,6 +2409,16 @@ function render(dt) {
     windF.frequency.value = 300 + hs * 22;
     const open = state === "play" ? (p.stumbleT > 0 ? 700 : 4500 + clamp(hs / MAXS, 0, 1) * 9000) : 3200;
     musicLP.frequency.value = lerp(musicLP.frequency.value, open, 0.05);
+    // hell ambience: rumble and hot wind always (softer in the menu); lava crackles and slow bubbles, louder the nearer the lava
+    ambBus.gain.value = lerp(ambBus.gain.value, state === "play" ? 1 : 0.45, 0.03);
+    let near = 1; for (const L of lavaPools) near = Math.min(near, Math.hypot(clamp(p.x, L.x0, L.x1) - p.x, clamp(p.z, L.z0, L.z1) - p.z, (p.y - L.y) * 0.5) / 40);
+    const close = 1 - near; render.ambT = (render.ambT || 0) - dt;
+    if (render.ambT <= 0) {
+      const n = actx.currentTime;
+      if (Math.random() < 0.75) hiss(0.04 + Math.random() * 0.05, 0.012 + 0.05 * close * close, 900 + Math.random() * 1600, { q: 2.2, dest: ambBus, at: n }); // a crackle
+      if (close > 0.3 && Math.random() < 0.35) tone(70 + Math.random() * 60, 0.25, "sine", 0.03 * close, { slide: 60, dest: ambBus, attack: 0.04 }); // a lava bubble pops
+      render.ambT = (0.12 + Math.random() * 0.5) * (1.6 - close);
+    }
   }
 
   // HUD: only touch the page when a value actually changes (each write can make the browser redo layout)
@@ -2073,7 +2439,8 @@ function render(dt) {
     if (aimMark.visible) { aimMark.lookAt(camera.position); aimMark.scale.setScalar(1 + Math.sin(t * 7) * 0.08 + (p.tipFlash || 0) * 0.5); } }
   setHud("flowbar", Math.min(100, p.combo * 5), (e, v) => e.style.width = v + "%");
   setHud("glidebar", Math.round(p.glide / GLIDE_MAX * 200) / 2, (e, v) => e.style.width = v + "%");
-  if (Q.bloom) composer.render(); else renderer.render(scene, camera);
+  updateLook(dt, t);
+  composer.render();
 }
 // how far a ray from o along unit direction d gets (up to max) before hitting a block (padded a little, so the camera
 // never sits right against a surface) or going under a sloped roof / ramp
