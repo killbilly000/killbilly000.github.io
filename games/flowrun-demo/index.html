@@ -1,0 +1,1729 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FLOWRUN (movement playground)</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #2a1220; color: #fff; user-select: none;
+    font-family: "Segoe UI", system-ui, sans-serif; }
+  canvas { display: block; }
+  #hud { position: fixed; inset: 0; pointer-events: none; display: none; }
+  #hud.show { display: block; }
+  .chip { position: fixed; top: 18px; padding: 8px 16px; border-radius: 999px; background: rgba(30,10,20,.45); backdrop-filter: blur(6px);
+    border: 1px solid rgba(255,255,255,.18); font: 700 22px Consolas, monospace; }
+  .chip small { font: 700 11px Consolas, monospace; letter-spacing: .18em; color: #ffc9b0; margin-right: 8px; }
+  #tchip { left: 20px; } #schip { right: 20px; }
+  #delta { position: fixed; top: 18px; left: 50%; transform: translateX(-50%); font: 800 22px Consolas, monospace;
+    padding: 7px 18px; border-radius: 999px; background: rgba(255,255,255,.9); color: #2a1220; }
+  #delta.ahead { background: #9dffd1; } #delta.behind { background: #ff9db4; } #delta.none { display: none; }
+  #flow { position: fixed; left: 22px; bottom: 26px; }
+  #flow b { font: 800 46px "Segoe UI", sans-serif; text-shadow: 0 4px 24px rgba(255,90,60,.6); }
+  #flow span { font: 700 11px Consolas, monospace; letter-spacing: .2em; color: #ffc9b0; margin-left: 6px; }
+  .bar { width: 220px; height: 7px; border-radius: 99px; background: rgba(255,255,255,.15); margin-top: 6px; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0; border-radius: 99px; background: linear-gradient(90deg, #ff8a5c, #ffd27a); transition: width .15s; }
+  #glideWrap { position: fixed; right: 22px; bottom: 30px; text-align: right; font: 700 11px Consolas, monospace; letter-spacing: .2em; color: #ffc9b0; }
+  #glideWrap .bar { width: 160px; margin-left: auto; }
+  #glideWrap .bar i { background: linear-gradient(90deg, #ffd27a, #ffffff); }
+  #pops { position: fixed; left: 50%; top: 30%; transform: translateX(-50%); text-align: center; }
+  .pop { font: 800 30px "Segoe UI", sans-serif; font-style: italic; color: #fff; letter-spacing: .02em;
+    text-shadow: 0 0 18px rgba(255,170,90,.9), 0 3px 0 rgba(42,18,32,.6); animation: pop 1s ease-out forwards; white-space: nowrap; }
+  .pop.bad { color: #ffb3c1; text-shadow: 0 0 18px rgba(255,90,120,.9), 0 3px 0 rgba(42,18,32,.6); }
+  .pop.gold { color: #ffe7a3; text-shadow: 0 0 18px rgba(255,200,90,.9), 0 3px 0 rgba(42,18,32,.6); }
+  @keyframes pop { 0% { transform: scale(.6); opacity: 0; } 15% { transform: scale(1.08); opacity: 1; } 30% { transform: scale(1); } 100% { transform: translateY(-36px); opacity: 0; } }
+  #count { position: fixed; inset: 0; display: grid; place-items: center; font: 800 130px "Segoe UI", sans-serif; font-style: italic;
+    color: #fff; text-shadow: 0 0 40px rgba(255,170,90,.9); pointer-events: none; }
+  #hint { position: fixed; bottom: 28px; left: 50%; transform: translateX(-50%); font: 700 12px Consolas, monospace; color: #ffe6d8; letter-spacing: .08em; opacity: .7; }
+
+  .screen { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; flex-direction: column; gap: 16px;
+    background: radial-gradient(ellipse at center, rgba(42,18,32,.25), rgba(30,10,22,.8)); text-align: center; padding: 20px; }
+  .screen.show { display: flex; }
+  h1 { margin: 0; font: 800 clamp(64px, 11vw, 128px) "Segoe UI", sans-serif; font-style: italic; letter-spacing: -.03em; color: #fff;
+    text-shadow: 0 0 30px rgba(255,170,90,.7), 0 0 80px rgba(255,90,60,.5); }
+  h1 span { color: #ff8a5c; }
+  .tag { color: #ffe6d8; max-width: 560px; margin: 0; line-height: 1.55; }
+  .badge { font: 700 11px Consolas, monospace; letter-spacing: .25em; color: #ffc9b0; border: 1px solid rgba(255,201,176,.4); padding: 5px 12px; border-radius: 99px; }
+  .btn { font: 800 17px "Segoe UI", sans-serif; letter-spacing: .08em; padding: 14px 36px; border: 0; border-radius: 999px;
+    background: linear-gradient(90deg, #ff8a5c, #ffd27a); color: #2a1220; cursor: pointer; box-shadow: 0 10px 40px rgba(255,170,90,.35); }
+  .btn:hover { filter: brightness(1.08); transform: translateY(-2px); }
+  .btn.ghost { background: rgba(255,255,255,.12); color: #fff; box-shadow: none; border: 1px solid rgba(255,255,255,.3); }
+  .row { display: flex; gap: 14px; flex-wrap: wrap; justify-content: center; }
+  .keys { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; max-width: 920px; }
+  .kc { background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.14); border-radius: 14px; padding: 10px 14px; min-width: 96px;
+    display: flex; flex-direction: column; align-items: center; gap: 7px; backdrop-filter: blur(4px); }
+  .kc span { font: 700 11px Consolas, monospace; color: #ffc9b0; letter-spacing: .1em; }
+  kbd { display: inline-block; min-width: 24px; padding: 4px 9px; font: 800 13px Consolas, monospace; background: #fff; color: #2a1220;
+    border-radius: 7px; box-shadow: 0 3px 0 #c77a6a; margin: 0 2px; }
+  .board { background: rgba(30,10,20,.55); border: 1px solid rgba(255,255,255,.15); border-radius: 16px; min-width: 340px; text-align: left; overflow: hidden; backdrop-filter: blur(6px); }
+  .board h3 { margin: 0; padding: 10px 16px; font: 800 13px Consolas, monospace; letter-spacing: .2em; color: #ff8a5c; border-bottom: 1px solid rgba(255,255,255,.1); }
+  .board label { display: flex; gap: 10px; align-items: center; padding: 8px 16px; font: 14px Consolas, monospace; cursor: pointer; }
+  .board label:hover { background: rgba(255,255,255,.05); }
+  .board .empty { padding: 12px 16px; color: #ffc9b0; font: 13px Consolas, monospace; }
+  .board em { color: #ffd27a; font-style: normal; font-size: 11px; }
+  .big { font: 800 66px Consolas, monospace; text-shadow: 0 0 30px rgba(255,170,90,.7); }
+  .pb { color: #9dffd1; font: 800 19px "Segoe UI"; }
+  .note { font: 12px Consolas, monospace; color: rgba(255,230,216,.6); max-width: 560px; }
+  .back { position: fixed; top: 16px; left: 18px; color: #ffc9b0; text-decoration: none; font: 14px Consolas, monospace; }
+  .settings { display: grid; gap: 10px; background: rgba(30,10,20,.55); border: 1px solid rgba(255,255,255,.15); border-radius: 16px; padding: 14px 18px; min-width: 360px; backdrop-filter: blur(6px); }
+  .settings label { display: grid; grid-template-columns: 150px 1fr 46px; align-items: center; gap: 12px; font: 700 11px Consolas, monospace; letter-spacing: .14em; color: #ffc9b0; text-align: left; }
+  .settings input[type=range] { width: 100%; accent-color: #ff8a5c; cursor: pointer; }
+  .settings output { font: 700 13px Consolas, monospace; color: #fff; text-align: right; }
+  #err { position: fixed; inset: 0; display: none; place-items: center; text-align: center; padding: 30px; }
+</style>
+</head>
+<body>
+<div id="hud">
+  <div class="chip" id="schip"><small>KM/H</small><span id="speed">0</span></div>
+  <div id="flow"><b id="combo">0</b><span>FLOW</span><div class="bar"><i id="flowbar"></i></div></div>
+  <div id="glideWrap">GLIDE<div class="bar"><i id="glidebar"></i></div></div>
+  <div id="pops"></div>
+  <div id="hint"><span id="lockHint">CLICK TO CAPTURE MOUSE (OR DRAG TO LOOK) &middot; </span>HOLD <kbd>SPACE</kbd> GLIDE &middot; <kbd>R</kbd> RESET &middot; <kbd>ESC</kbd> PAUSE</div>
+</div>
+
+<div id="menu" class="screen show">
+  <a class="back" href="../../">&larr; Portfolio</a>
+  <span class="badge">PROTOTYPE &middot; MOVEMENT PLAYGROUND</span>
+  <h1>FLOW<span>RUN</span></h1>
+  <p class="tag">Meet Wick, a little ember imp with a flame for hair. An open floating playground in a cozy underworld. No timer, no pressure: run, vault, slide, wall-jump and glide around and get a feel for the moves.</p>
+  <div class="keys">
+    <div class="kc"><div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div><span>MOVE</span></div>
+    <div class="kc"><div><kbd>MOUSE</kbd></div><span>LOOK</span></div>
+    <div class="kc"><div><kbd>SPACE</kbd></div><span>JUMP &middot; WALL JUMP</span></div>
+    <div class="kc"><div>hold <kbd>SPACE</kbd></div><span>GLIDE (press again high in the air, hold)</span></div>
+    <div class="kc"><div><kbd>SHIFT</kbd></div><span>DASH</span></div>
+    <div class="kc"><div><kbd>C</kbd></div><span>SLIDE (hold while landing: slide-hop)</span></div>
+    <div class="kc"><div><kbd>C</kbd><kbd>C</kbd></div><span>SLAM (air)</span></div>
+    <div class="kc"><div><kbd>J</kbd><kbd>K</kbd> / click</div><span>CORKSCREW &middot; FLIP (air, hold to wind up)</span></div>
+    <div class="kc"><div>hold <kbd>F</kbd></div><span>TAIL SWING (one per jump: land, wall or trick to recharge)</span></div>
+    <div class="kc"><div>tap <kbd>F</kbd></div><span>TAIL ZIP &middot; <kbd>C</kbd> on a swing: DIVE</span></div>
+    <div class="kc"><div>run at a wall</div><span>WALL RUN (jump off for a boost)</span></div>
+  </div>
+  <div id="menuSlot"></div>
+  <div class="row"><button class="btn" id="startBtn">PLAY &nbsp;(ENTER)</button></div>
+  <p class="note">Things to try: hurdles to vault, bars to slide under, a twin-wall chimney to wall-jump up, stepping pillars to a launch hoop, glowing updraft pads, a big updraft on the far island that sends you through the sky hoops, and a sled hill to the east: slide down it (C) for speed and sparks, then hit the kicker.</p>
+</div>
+<div id="pause" class="screen">
+  <span class="badge">PAUSED</span>
+  <div id="pauseSlot"><div class="settings" id="settings">
+    <label>MOUSE SENSITIVITY <input type="range" id="sens" min="0.2" max="3" step="0.05"><output id="sensV"></output></label>
+    <label>VOLUME <input type="range" id="vol" min="0" max="1" step="0.01"><output id="volV"></output></label>
+    <label style="display:none">MUSIC <input type="range" id="mus" min="0" max="1" step="0.01"><output id="musV"></output></label>
+  </div></div>
+  <div class="row"><button class="btn" id="resumeBtn">RESUME (ESC)</button><button class="btn ghost" id="resetBtn">RESET POSITION</button><button class="btn ghost" id="quitBtn">MAIN MENU</button></div>
+</div>
+<div id="err"><div><h2>Couldn't load the 3D engine</h2><p>This demo loads three.js from a CDN. Check your connection and reload.</p></div></div>
+
+<script type="importmap">{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }</script>
+<script>setTimeout(() => { if (!window.__flowLoaded) document.getElementById("err").style.display = "grid"; }, 10000);</script>
+<script type="module">
+import * as THREE from "three";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+window.__flowLoaded = true;
+const $ = (id) => document.getElementById(id);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, k) => a + (b - a) * k;
+const rnd = (a, b) => a + Math.random() * (b - a);
+const TAU = Math.PI * 2;
+
+// ================= Renderer + soft anime look =================
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.1, 1400);
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { samples: 2, type: THREE.HalfFloatType }));
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.55, 0.6, 0.82);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+// Auto quality: start modest, watch real frame times, step resolution / bloom down if the machine struggles, back up if it has headroom.
+const Q = { maxDpr: Math.min(devicePixelRatio, 1.5), dpr: Math.min(devicePixelRatio, 1.25), bloom: true, acc: 0, n: 0, cool: 0 };
+function applyQuality() {
+  renderer.setPixelRatio(Q.dpr); renderer.setSize(innerWidth, innerHeight);
+  composer.setPixelRatio(Q.dpr); composer.setSize(innerWidth, innerHeight);
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+}
+function tuneQuality(ms) {
+  if (document.hidden) return;
+  Q.acc += ms; Q.n++; Q.cool -= ms / 1000;
+  if (Q.n < 45 || Q.cool > 0) return;
+  const avg = Q.acc / Q.n; Q.acc = 0; Q.n = 0;
+  if (avg > 21) {               // under ~48 fps: cheaper
+    if (Q.dpr > 0.75) Q.dpr = Math.max(0.75, +(Q.dpr - 0.25).toFixed(2));
+    else if (Q.bloom) Q.bloom = false;
+    else return;
+    applyQuality(); Q.cool = 1.5;
+  } else if (avg < 13 && Q.dpr < Q.maxDpr) { // lots of headroom: sharper
+    if (!Q.bloom) Q.bloom = true; else Q.dpr = Math.min(Q.maxDpr, Q.dpr + 0.25);
+    applyQuality(); Q.cool = 4;
+  }
+}
+applyQuality();
+addEventListener("resize", applyQuality);
+
+// dusk sky: deep blue up top, lavender, then a warm peach horizon
+const sky = document.createElement("canvas"); sky.width = 4; sky.height = 512;
+const sg = sky.getContext("2d"), grd = sg.createLinearGradient(0, 0, 0, 512);
+grd.addColorStop(0, "#1e0b1f"); grd.addColorStop(0.35, "#4a1534"); grd.addColorStop(0.62, "#a8323e"); grd.addColorStop(0.82, "#ef7a4a"); grd.addColorStop(1, "#ffc77a");
+sg.fillStyle = grd; sg.fillRect(0, 0, 4, 512);
+const skyTex = new THREE.CanvasTexture(sky); skyTex.colorSpace = THREE.SRGBColorSpace;
+scene.background = skyTex;
+scene.fog = new THREE.Fog(0xc8584a, 110, 600);
+
+// soft 4-step ramp: smooth anime shading instead of hard blocky light
+const ramp = new THREE.DataTexture(new Uint8Array([95, 150, 205, 255]), 4, 1, THREE.RedFormat);
+ramp.minFilter = ramp.magFilter = THREE.NearestFilter; ramp.needsUpdate = true;
+const toon = (c, extra = {}) => new THREE.MeshToonMaterial({ color: c, gradientMap: ramp, ...extra });
+const glow = (c, k = 2.2) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), toneMapped: false });
+const inkMat = new THREE.MeshBasicMaterial({ color: 0x2a0f1e, side: THREE.BackSide });
+
+scene.add(new THREE.HemisphereLight(0xffd6c0, 0x7a2f4a, 1.25));
+const sun = new THREE.DirectionalLight(0xffc49a, 2.1);
+sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -0.0005;
+Object.assign(sun.shadow.camera, { left: -18, right: 18, top: 18, bottom: -18, near: 1, far: 90 });
+scene.add(sun, sun.target);
+const moon = new THREE.Mesh(new THREE.CircleGeometry(55, 64), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffa060).multiplyScalar(1.5), fog: false, toneMapped: false }));
+scene.add(moon);
+{ // stars
+  const n = 900, pos = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { const a = rnd(0, TAU), e = rnd(0.15, 1.4), r = 1000; pos.set([Math.cos(a) * Math.cos(e) * r, Math.sin(e) * r, Math.sin(a) * Math.cos(e) * r], i * 3); }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  const stars = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffc8a8, size: 2, sizeAttenuation: false, fog: false, transparent: true, opacity: 0.55 }));
+  scene.add(stars); window.__stars = stars;
+}
+
+// ================= Playground: open floating islands with obstacles to test the moves =================
+const boxes = [], rings = [], lampSpots = [];
+const PAL = { top: 0xffe2c8, side: 0x5e2748, wall: 0xff6b5b, hurdle: 0xffb14a, bar: 0xffd27a, pillar: 0xc0466a };
+function rblock(x0, x1, y0, y1, d0, d1, color, solid = true, r = 0.45, seg = 3, shadow = true) {
+  const w = x1 - x0, h = y1 - y0, l = d1 - d0;
+  const geo = new RoundedBoxGeometry(w, h, l, seg, Math.min(r, w / 2 - 0.01, h / 2 - 0.01, l / 2 - 0.01));
+  const m = new THREE.Mesh(geo, toon(color));
+  m.position.set((x0 + x1) / 2, (y0 + y1) / 2, -(d0 + d1) / 2);
+  m.castShadow = m.receiveShadow = shadow;
+  scene.add(m);
+  if (solid) boxes.push({ x0, x1, y0, y1, z0: -d1, z1: -d0 });
+  return m;
+}
+// place by centre: x, z, width (x), length (z), base height, height
+function obj(cx, cz, w, l, y0, h, color, { wall = h >= 2.4, r = 0.4 } = {}) {
+  const m = rblock(cx - w / 2, cx + w / 2, y0, y0 + h, -cz - l / 2, -cz + l / 2, color, true, r);
+  if (wall) boxes.at(-1).wall = true;
+  return m;
+}
+function island(cx, cz, w, l, y = 0) {
+  rblock(cx - w / 2, cx + w / 2, y - 6, y - 0.3, -cz - l / 2, -cz + l / 2, PAL.side, false, 1.4);
+  rblock(cx - w / 2, cx + w / 2, y - 0.6, y, -cz - l / 2, -cz + l / 2, PAL.top, true, 0.35);
+  boxes.push({ x0: cx - w / 2, x1: cx + w / 2, y0: y - 6, y1: y - 0.3, z0: cz - l / 2, z1: cz + l / 2 });
+  for (let a = -w / 2 + 2; a <= w / 2 - 2; a += 5) lampSpots.push([cx + a, y + 0.18, cz - l / 2 + 0.6], [cx + a, y + 0.18, cz + l / 2 - 0.6]);
+  for (let a = -l / 2 + 2; a <= l / 2 - 2; a += 5) lampSpots.push([cx - w / 2 + 0.6, y + 0.18, cz + a], [cx + w / 2 - 0.6, y + 0.18, cz + a]);
+}
+const ringGeo = new THREE.TorusGeometry(1.9, 0.16, 16, 64);
+// flat = an updraft pad you run over (launches you up); otherwise a hoop in the air you fly through (speed boost)
+function ring(x, y, z, { flat = false, yaw = 0, power = 18 } = {}) {
+  const m = new THREE.Mesh(ringGeo, glow(0xff9a3c, 2.4));
+  m.position.set(x, y, z); m.rotation.set(flat ? Math.PI / 2 : 0, flat ? 0 : yaw, 0); scene.add(m);
+  const halo = new THREE.Mesh(new THREE.CircleGeometry(1.75, 48), new THREE.MeshBasicMaterial({ color: 0xffa040, transparent: true, opacity: 0.14, side: THREE.DoubleSide, depthWrite: false }));
+  m.add(halo);
+  rings.push({ m, x, y, z, flat, power, cd: 0, flash: 0 });
+}
+const bar = (x, z, w, y = 0) => { obj(x, z, w, 1, y + 1.3, 1, PAL.bar, { wall: false }); obj(x - w / 2 + 0.3, z, 0.6, 1, y, 1.3, PAL.bar, { wall: false }); obj(x + w / 2 - 0.3, z, 0.6, 1, y, 1.3, PAL.bar, { wall: false }); };
+
+// --- main plaza (you start here, facing north) ---
+island(0, 0, 64, 64, 0);
+for (const z of [-6, -13, -20]) obj(-20, z, 9, 0.9, 0, 0.95, PAL.hurdle);              // vault lane
+for (const z of [-8, -16, -24]) bar(-7, z, 9);                                         // slide-under lane
+[[10, -6, 1.1], [14, -11, 2.4], [18.5, -15.5, 3.7], [23, -20, 5.0]].forEach(([x, z, h]) => obj(x, z, 4, 4, 0, h, PAL.pillar, { r: 0.9 })); // stepping pillars
+obj(27, -26, 6, 6, 0, 6.3, PAL.pillar, { r: 1 });                                       // launch tower top
+ring(33.5, 8.2, -26, { yaw: Math.PI / 2 });                                             // ...fly through to boost toward the east island
+obj(16, 15, 1.4, 10, 0, 12, PAL.wall, { wall: true, r: 0.6 });                         // wall-jump chimney
+obj(22, 15, 1.4, 10, 0, 12, PAL.wall, { wall: true, r: 0.6 });
+obj(26, 15, 6, 10, 0, 11.4, PAL.pillar, { wall: true, r: 1 });                          // lookout ledge beside it
+obj(-22, 16, 1.2, 9, 0, 6, PAL.wall, { wall: true, r: 0.5 });                          // zig-zag walls
+obj(-15, 23, 1.2, 9, 0, 7, PAL.wall, { wall: true, r: 0.5 });
+obj(-22, 28, 1.2, 6, 0, 8, PAL.wall, { wall: true, r: 0.5 });
+[[4, 12], [-6, 6], [8, 24], [-2, -28], [20, 2]].forEach(([x, z]) => obj(x, z, 3, 3, 0, 1.0, PAL.hurdle, { r: 1.0 })); // round boulders to vault
+ring(-27, 0.6, -6, { flat: true });                                                     // updraft up to the west island
+ring(0, 0.6, 27, { flat: true });                                                       // updraft toward the stepping stones
+ring(12, 0.6, -29, { flat: true });                                                     // updraft over the north gap
+// --- north island across a gap: pillar forest for hopping ---
+island(0, -62, 44, 34, 0);
+[[-12, -52, 1.6], [-6, -56, 2.6], [0, -52, 3.4], [6, -57, 4.4], [12, -53, 2.0], [-10, -64, 3.0], [-3, -68, 4.6], [5, -66, 5.6], [12, -70, 3.8], [0, -76, 2.2]]
+  .forEach(([x, z, h]) => obj(x, z, 3, 3, 0, h, PAL.pillar, { r: 1.1 }));
+ring(-16, 0.6, -74, { flat: true, power: 31 });                                       // big updraft up to the sky hoops
+ring(-16, 14, -58, {}); ring(-16, 13, -40, {}); ring(-16, 11, -22, {});              // sky hoops gliding back to the plaza
+// --- west island, a little higher: wall corridor + hurdles ---
+island(-62, -6, 34, 40, 3);
+obj(-66, -10, 1.4, 18, 3, 9, PAL.wall, { wall: true, r: 0.6 });
+obj(-58, -10, 1.4, 18, 3, 9, PAL.wall, { wall: true, r: 0.6 });
+for (const z of [4, 9]) obj(-62, z, 10, 0.9, 3, 0.95, PAL.hurdle);
+bar(-62, -22, 10, 3);
+// --- east island, lower: glide down to it ---
+island(58, -12, 30, 30, -4);
+for (const x of [50, 58, 66]) bar(x, -6, 6, -4);
+obj(58, -20, 4, 4, -4, 3, PAL.pillar, { r: 1 });
+ring(58, -3.4, -24, { flat: true });
+// --- stepping stones behind spawn ---
+[[0, 40, 8, 0], [9, 50, 7, 1], [0, 60, 7, 2.2], [-9, 69, 7, 3.4], [0, 79, 10, 4.6]].forEach(([x, z, s, y]) => island(x, z, s, s, y));
+ring(0, 5.2, 79, { flat: true });
+
+// --- slopes: ramps you can run and slide on. Height goes from hA at the low end of `axis` (x0 or z0) to hB at the high end. ---
+const ramps = [];
+const rampH = (r, x, z) => { const t = r.axis === "x" ? (x - r.x0) / (r.x1 - r.x0) : (z - r.z0) / (r.z1 - r.z0); return r.base + lerp(r.hA, r.hB, clamp(t, 0, 1)); };
+function slope(x0, x1, z0, z1, axis, hA, hB, base = 0, color = 0xffc49a) {
+  const r = { x0, x1, z0, z1, axis, hA, hB, base };
+  r.gx = axis === "x" ? (hB - hA) / (x1 - x0) : 0; r.gz = axis === "z" ? (hB - hA) / (z1 - z0) : 0; // height gradient
+  ramps.push(r);
+  // a solid wedge: top surface, bottom and four sides (flat-shaded triangles)
+  const T = (x, z) => [x, rampH(r, x, z), z], B = (x, z) => [x, base - 0.3, z];
+  const t00 = T(x0, z0), t10 = T(x1, z0), t11 = T(x1, z1), t01 = T(x0, z1), b00 = B(x0, z0), b10 = B(x1, z0), b11 = B(x1, z1), b01 = B(x0, z1);
+  const quads = [[t00, t01, t11, t10], [b00, b10, b11, b01], [b00, b01, t01, t00], [b10, t10, t11, b11], [b00, t00, t10, b10], [b01, b11, t11, t01]];
+  const v = []; for (const [a, b, c, d] of quads) v.push(...a, ...b, ...c, ...a, ...c, ...d);
+  const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(v, 3));
+  geo.computeBoundingBox(); const ctr = geo.boundingBox.getCenter(new THREE.Vector3()); geo.translate(-ctr.x, -ctr.y, -ctr.z); geo.computeVertexNormals();
+  const m = new THREE.Mesh(geo, toon(color, { side: THREE.DoubleSide })); m.position.copy(ctr); m.castShadow = m.receiveShadow = true; scene.add(m);
+  const o = new THREE.Mesh(geo, inkMat); o.scale.setScalar(1.012); m.add(o);
+  // glowing rails along both edges so the slope reads at a glance
+  for (const ex of axis === "z" ? [x0 + 0.15, x1 - 0.15] : [z0 + 0.15, z1 - 0.15]) {
+    const a = axis === "z" ? new THREE.Vector3(ex, rampH(r, ex, z0) + 0.06, z0) : new THREE.Vector3(x0, rampH(r, x0, ex) + 0.06, ex);
+    const b = axis === "z" ? new THREE.Vector3(ex, rampH(r, ex, z1) + 0.06, z1) : new THREE.Vector3(x1, rampH(r, x1, ex) + 0.06, ex);
+    const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, a.distanceTo(b), 6), glow(0xff9a3c, 2.2));
+    rail.position.copy(a).add(b).multiplyScalar(0.5); rail.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize()); scene.add(rail);
+  }
+  return r;
+}
+// the ramp surface under (x, z) that you could be standing on (highest one no more than `reach` above y)
+function rampAt(x, z, y, reach = 1.2) {
+  let best = null, bh = -1e9;
+  for (const r of ramps) {
+    if (x < r.x0 || x > r.x1 || z < r.z0 || z > r.z1) continue;
+    const h = rampH(r, x, z); if (h <= y + reach && h > bh) { bh = h; best = r; }
+  }
+  return best ? { r: best, h: bh, gx: best.gx, gz: best.gz } : null;
+}
+// a ramp's side (or high end) is a wall if its surface is more than a step above you
+function rampBlocks(x, z, y) {
+  for (const r of ramps) {
+    if (x + HW < r.x0 || x - HW > r.x1 || z + HW < r.z0 || z - HW > r.z1) continue;
+    if (x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1) { if (rampH(r, x, z) > y + 1.15 && y < rampH(r, x, z) - 0.05) return true; continue; }
+    const cx = clamp(x, r.x0, r.x1), cz = clamp(z, r.z0, r.z1);
+    if (rampH(r, cx, cz) > y + 1.15 && y > r.base - 2) return true;
+  }
+  return false;
+}
+// --- sled hill island, east of the plaza: a gentle climb, a flat top, a steep drop and a kicker ---
+island(44, 38, 24, 72, 0);
+slope(37, 49, 6, 24, "z", 0, 5);     // the climb (about 15 degrees)
+slope(37, 49, 24, 29, "z", 5, 5);    // flat top
+slope(37, 49, 29, 41, "z", 5, 0);    // the drop (about 23 degrees): slide down it
+slope(40, 46, 52, 55.5, "z", 0, 1.5); // kicker at the bottom: launches you into the air
+
+// --- tail-swing hooks: glowing ember rings. Hold F near one and Wick lashes his tail around it and whips round. ---
+const hooks = [];
+const hookGeo = new THREE.TorusGeometry(0.42, 0.09, 12, 32);
+function hook(x, z, base, h = 5.5, post = true) {
+  const y = base + h, m = new THREE.Mesh(hookGeo, glow(0xffb04a, 2.1));
+  m.position.set(x, y, z); scene.add(m);
+  const core = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 10), glow(0xffd08a, 2)); m.add(core);
+  if (post) {
+    const pm = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.14, h - 0.4, 8), toon(PAL.pillar)); pm.position.set(x, base + (h - 0.4) / 2, z); pm.castShadow = true; scene.add(pm);
+  } else { // floating lantern: a little chain of embers hanging under it
+    for (let i = 1; i <= 3; i++) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), glow(0xff9a3c, 2.4)); e.position.set(0, -0.5 - i * 0.28, 0); m.add(e); }
+  }
+  hooks.push({ x, z, y, m, flash: 0 });
+}
+hook(11, 5, 0); hook(-13, 8, 0);          // on the plaza: practise swinging round them
+hook(-6, -38.5, 0, 6.5, false);           // over the north gap: swing across
+hook(37.5, -12, -2, 6.8, false);          // over the gap to the east island
+hook(50, 66, 0);                          // on the sled hill, past the kicker
+
+// warm path lamps (one instanced mesh = cheap)
+{
+  const lamps = new THREE.InstancedMesh(new THREE.SphereGeometry(0.13, 10, 8), glow(0xff9a4a, 2.8), lampSpots.length);
+  const mtx = new THREE.Matrix4();
+  lampSpots.forEach((p, i) => { mtx.makeTranslation(p[0], p[1], p[2]); lamps.setMatrixAt(i, mtx); });
+  scene.add(lamps);
+}
+const CX = 0, CZ = -10; // rough centre of the playground, for the scenery around it
+// ember-lit cloud sea
+{
+  const geo = new THREE.SphereGeometry(1, 12, 8), n = 520;
+  const clouds = new THREE.InstancedMesh(geo, toon(0xffffff), n);
+  const mtx = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), col = new THREE.Color();
+  const tints = [0xffcfb8, 0xffb4a2, 0xf3a0a8, 0xffdcc4];
+  for (let i = 0; i < n; i++) {
+    const near = i < 220, a = rnd(0, TAU), rad = near ? Math.sqrt(Math.random()) * 120 : rnd(110, 340);
+    const x = CX + Math.cos(a) * rad, z = CZ + Math.sin(a) * rad, y = near ? rnd(-34, -24) : rnd(-40, -8);
+    const r = near ? rnd(5, 11) : rnd(8, 22);
+    p.set(x, y, z); s.set(r * 1.4, r * 0.75, r);
+    mtx.compose(p, q, s); clouds.setMatrixAt(i, mtx);
+    clouds.setColorAt(i, col.set(tints[i % 4]));
+  }
+  scene.add(clouds);
+}
+// dark towers with rounded spires and ember lights, in a ring around the playground
+{
+  const tints = [0x4a1d3a, 0x5e2748, 0x3e1832, 0x6b2a4f, 0x532040];
+  const tops = [], spires = [];
+  for (let i = 0; i < 120; i++) {
+    const a = rnd(0, TAU), rad = rnd(110, 300), x = CX + Math.cos(a) * rad, z = CZ + Math.sin(a) * rad, w = rnd(7, 18), h = rnd(30, 100);
+    const m = rblock(x - w / 2, x + w / 2, -60, -60 + h, -z - w / 2, -z + w / 2, tints[i % 5], false, 2.2, 2, false);
+    m.castShadow = false;
+    const sh = w * rnd(0.7, 1.3);
+    spires.push([x, -60 + h, z, w * 0.5, sh]);
+    tops.push([x, -60 + h + sh + 0.5, z]);
+  }
+  const spireMesh = new THREE.InstancedMesh(new THREE.ConeGeometry(1, 1, 10, 1).translate(0, 0.5, 0), toon(0x3a1630), spires.length);
+  const mtx = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), ps = new THREE.Vector3();
+  spires.forEach((s, i) => { mtx.compose(ps.set(s[0], s[1] - 0.2, s[2]), q, sc.set(s[3], s[4], s[3])); spireMesh.setMatrixAt(i, mtx); });
+  scene.add(spireMesh);
+  const lights = new THREE.InstancedMesh(new THREE.SphereGeometry(0.6, 10, 8), glow(0xff8a3c, 2.6), tops.length);
+  tops.forEach((t, i) => { mtx.makeTranslation(t[0], t[1], t[2]); lights.setMatrixAt(i, mtx); });
+  scene.add(lights);
+  const sea = new THREE.Mesh(new THREE.PlaneGeometry(1400, 1400), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff5a2a).multiplyScalar(1.15) }));
+  sea.rotation.x = -Math.PI / 2; sea.position.set(CX, -31, CZ); scene.add(sea);
+}
+// floating lanterns around the islands
+const lanterns = [];
+const lanternMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(0.35, 12, 10), glow(0xffa24a, 2.4), 140);
+for (let i = 0; i < 140; i++) { const a = rnd(0, TAU), rad = rnd(45, 130); lanterns.push({ x: CX + Math.cos(a) * rad, y: rnd(-6, 20), z: CZ + Math.sin(a) * rad, ph: rnd(0, TAU) }); }
+scene.add(lanternMesh);
+// embers drifting up around you
+const FF = 160, ffPos = new Float32Array(FF * 3), ffVel = [];
+for (let i = 0; i < FF; i++) { ffPos.set([rnd(-25, 25), rnd(-3, 12), rnd(-25, 25)], i * 3); ffVel.push(rnd(0, TAU)); }
+const ffGeo = new THREE.BufferGeometry(); ffGeo.setAttribute("position", new THREE.BufferAttribute(ffPos, 3));
+const fireflies = new THREE.Points(ffGeo, new THREE.PointsMaterial({ color: new THREE.Color(0xffa060).multiplyScalar(2.2), size: 0.11, transparent: true, opacity: 0.9, depthWrite: false, toneMapped: false }));
+fireflies.frustumCulled = false;
+scene.add(fireflies);
+
+// ================= The runner: WICK =================
+// An original ember imp: an obsidian face with sharp amber eyes, a living flame for hair, one curved horn and one
+// snapped stub, a cropped jacket, a cream scarf, a coral half-cape on one shoulder and a long ember-tipped tail.
+// Hair, scarf, cape and tail are physics chains simulated in world space, so they react to how Wick actually moves.
+function part(geo, color, parent, x, y, z, ink = true) {
+  const m = new THREE.Mesh(geo, color && color.isMaterial ? color : toon(color));
+  m.position.set(x, y, z); m.castShadow = true;
+  if (ink) { const o = new THREE.Mesh(geo, inkMat); o.scale.setScalar(1.06); m.add(o); }
+  parent.add(m); return m;
+}
+const cap = (r, len, drop) => { const g = new THREE.CapsuleGeometry(r, len, 6, 14); if (drop) g.translate(0, -drop, 0); return g; };
+const JACKET = 0x3b1d3c, DARK = 0x1f0f1c, OBSIDIAN = 0x1c0e1a, BONE = 0xfff0d8, CAPE = 0xff6b5b;
+
+// ---- physics chains ----
+const _a = new THREE.Vector3(), _rw = new THREE.Vector3(), _t = new THREE.Vector3(), _n = new THREE.Vector3(), _b = new THREE.Vector3();
+const _pos = new THREE.Vector3(), _q = new THREE.Quaternion(), _scl = new THREE.Vector3(), _right = new THREE.Vector3();
+let chainSeed = 0;
+function makeChain(o) {
+  const c = Object.assign({ pts: [], prev: [], aPrev: new THREE.Vector3(), init: false, seed: (chainSeed += 1.7),
+    anchorL: new THREE.Vector3(...o.anchor), restL: new THREE.Vector3(...o.rest).normalize(), keep: 0, wobble: 0, twist: 0 }, o);
+  for (let i = 0; i < o.n; i++) { c.pts.push(new THREE.Vector3()); c.prev.push(new THREE.Vector3()); }
+  const geo = new THREE.BufferGeometry(), idx = [];
+  if (o.kind === "ribbon") {
+    geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(o.n * 6), 3));
+    for (let i = 0; i < o.n - 1; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    c.mesh = new THREE.Mesh(geo, toon(o.color, { side: THREE.DoubleSide }));
+  } else {
+    const R = 8; c.R = R;
+    geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array((o.n * R + 1) * 3), 3));
+    for (let i = 0; i < o.n - 1; i++) for (let j = 0; j < R; j++) {
+      const a = i * R + j, b = i * R + (j + 1) % R, d = (i + 1) * R + j, e = (i + 1) * R + (j + 1) % R; idx.push(a, d, b, b, d, e);
+    }
+    const tip = o.n * R, last = (o.n - 1) * R; for (let j = 0; j < R; j++) idx.push(last + j, tip, last + (j + 1) % R);
+    if (o.flame) { // hot orange at the root fading to bright gold at the tip
+      const col = new Float32Array((o.n * R + 1) * 3), A = new THREE.Color(1.0, 0.32, 0.08), B = new THREE.Color(1.0, 0.82, 0.35), C = new THREE.Color();
+      for (let i = 0; i <= o.n; i++) { C.copy(A).lerp(B, Math.min(1, i / (o.n - 1))).multiplyScalar(2.2); const cnt = i === o.n ? 1 : R; for (let j = 0; j < cnt; j++) C.toArray(col, (i * R + j) * 3); }
+      geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+      c.mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, side: THREE.DoubleSide }));
+    } else c.mesh = new THREE.Mesh(geo, toon(o.color, { side: THREE.DoubleSide }));
+  }
+  geo.setIndex(idx);
+  c.mesh.frustumCulled = false; c.mesh.castShadow = !o.flame; scene.add(c.mesh);
+  return c;
+}
+// Verlet chain with air drag, gravity/buoyancy, a soft pull toward its rest shape, and follow-the-leader length
+// constraints whose corrections are mostly removed from the velocity, so it can't gain energy or explode at high speed.
+// The anchor's motion is split into sub-steps, so fast movement never tears the chain.
+// move: 0 idle .. 1 at speed. trail: the world direction opposite to Wick's velocity; at speed the rest shape leans into it,
+// so the cloth streams along the actual path (down while rising, up while falling) instead of being flung around.
+function simChain(c, M, q, dt, t, cols, lenScale = 1, move = 1, trail = null, tk = 0) {
+  const anchor = _a.copy(c.anchorL).applyMatrix4(M), restW = _rw.copy(c.restL).applyQuaternion(q), segL = c.segL * lenScale;
+  if (trail && tk > 0) { restW.lerp(trail, tk * c.stream); if (restW.lengthSq() < 0.02) restW.copy(c.restL).applyQuaternion(q); else restW.normalize(); }
+  if (c.aim) restW.copy(c.aim); // tail swing: the tail reaches for the hook
+  const cosMax = Math.cos(c.cone), sinMax = Math.sin(c.cone);
+  if (!c.init || anchor.distanceTo(c.aPrev) > 3) { // first frame or a teleport (respawn): snap to the rest shape
+    for (let i = 0; i < c.n; i++) { c.pts[i].copy(anchor).addScaledVector(restW, i * segL); c.prev[i].copy(c.pts[i]); }
+    c.aPrev.copy(anchor); c.init = true;
+  }
+  const steps = clamp(Math.ceil(anchor.distanceTo(c.aPrev) / (segL * 0.5)), 2, 10), h = Math.min(dt, 0.033) / steps;
+  const damp = Math.exp(-c.drag * (1 + (1 - move) * 2.5) * h), k = c.keep * (c.aim ? 6 : 1) * h * h, gz = c.g * h * h, wb = c.wobble * (c.flame ? 0.35 + 0.65 * move : move) * h * h * 3;
+  // swing damping: wobble *relative to Wick* dies out (no orbits), while lag against the air (the trail) is kept
+  const sd = Math.exp(-c.swing * h), dAx = (anchor.x - c.aPrev.x) / steps, dAy = (anchor.y - c.aPrev.y) / steps, dAz = (anchor.z - c.aPrev.z) / steps;
+  for (let s = 1; s <= steps; s++) {
+    const a0 = c.pts[0].lerpVectors(c.aPrev, anchor, s / steps);
+    for (let i = 1; i < c.n; i++) {
+      const p = c.pts[i], pv = c.prev[i];
+      const vx = (dAx + (p.x - pv.x - dAx) * sd) * damp, vy = (dAy + (p.y - pv.y - dAy) * sd) * damp, vz = (dAz + (p.z - pv.z - dAz) * sd) * damp;
+      pv.copy(p);
+      const d = i * segL;
+      p.x += vx + (a0.x + restW.x * d - p.x) * k + Math.sin(t * 13 + i * 1.7 + c.seed) * wb;
+      p.y += vy + (a0.y + restW.y * d - p.y) * k - gz;
+      p.z += vz + (a0.z + restW.z * d - p.z) * k + Math.cos(t * 11 + i * 1.3 + c.seed) * wb;
+    }
+    for (let i = 1; i < c.n; i++) {
+      const pa = c.pts[i - 1], p = c.pts[i];
+      _t.subVectors(p, pa); const len = _t.length() || 1e-5; _t.multiplyScalar(1 / len);
+      const cs = _t.dot(restW);
+      if (cs < cosMax) { // angle limit: a segment can't swing more than `cone` away from the rest shape (no tail flipping over)
+        _n.copy(_t).addScaledVector(restW, -cs); if (_n.lengthSq() < 1e-8) _n.set(0, 1, 0); _n.normalize();
+        _t.copy(restW).multiplyScalar(cosMax).addScaledVector(_n, sinMax);
+      }
+      const cx = pa.x + _t.x * segL - p.x, cy = pa.y + _t.y * segL - p.y, cz = pa.z + _t.z * segL - p.z;
+      p.x += cx; p.y += cy; p.z += cz;
+      c.prev[i].x += cx * 0.9; c.prev[i].y += cy * 0.9; c.prev[i].z += cz * 0.9;
+    }
+    for (const col of cols) for (let i = 2; i < c.n; i++) { // keep it out of the body
+      const p = c.pts[i]; _t.subVectors(p, col.c); const d = _t.length();
+      if (d < col.r && d > 1e-5) { // resting contact: project out, cancel inward speed, add friction so it settles instead of bouncing
+        _t.multiplyScalar(1 / d); p.addScaledVector(_t, col.r - d);
+        const pv = c.prev[i]; _b.subVectors(p, pv); const vn = Math.min(0, _b.dot(_t)); _b.addScaledVector(_t, -vn).multiplyScalar(0.6); pv.subVectors(p, _b);
+      }
+    }
+    for (let i = 1; i < c.n; i++) { // no stretching: pull over-long segments back (moves point and history together, so no speed is added)
+      const pa = c.pts[i - 1], p = c.pts[i]; _t.subVectors(p, pa); const len = _t.length();
+      if (len > segL * 1.04) { _t.multiplyScalar(segL * 1.04 / len - 1); p.add(_t); c.prev[i].add(_t); }
+    }
+  }
+  c.aPrev.copy(anchor);
+}
+function drawChain(c, right, t, lenScale = 1) {
+  const pos = c.mesh.geometry.attributes.position, n = c.n;
+  for (let i = 0; i < n; i++) {
+    const u = i / (n - 1);
+    _t.subVectors(c.pts[Math.min(n - 1, i + 1)], c.pts[Math.max(0, i - 1)]).normalize();
+    _n.copy(right).addScaledVector(_t, -right.dot(_t)); if (_n.lengthSq() < 1e-6) _n.set(0, 1, 0); _n.normalize();
+    const p = c.pts[i];
+    if (c.kind === "ribbon") {
+      if (c.twist) _n.applyAxisAngle(_t, Math.sin(t * 5 - i * 0.45) * c.twist * u);
+      const w = lerp(c.w0, c.w1, u) * (c.wScale || 1);
+      pos.setXYZ(i * 2, p.x - _n.x * w, p.y - _n.y * w, p.z - _n.z * w);
+      pos.setXYZ(i * 2 + 1, p.x + _n.x * w, p.y + _n.y * w, p.z + _n.z * w);
+    } else {
+      _b.crossVectors(_t, _n);
+      let r = lerp(c.r0, c.r1, Math.pow(u, c.flame ? 0.8 : 1));
+      if (c.flame) r *= 1 + Math.sin(t * 22 + i * 1.9) * 0.12;
+      for (let j = 0; j < c.R; j++) {
+        const ang = j / c.R * TAU, cs = Math.cos(ang) * r, sn = Math.sin(ang) * r;
+        pos.setXYZ(i * c.R + j, p.x + _n.x * cs + _b.x * sn, p.y + _n.y * cs + _b.y * sn, p.z + _n.z * cs + _b.z * sn);
+      }
+      if (i === n - 1) pos.setXYZ(n * c.R, p.x + _t.x * c.segL * lenScale * (c.flame ? 1.4 : 0.6), p.y + _t.y * c.segL * lenScale * (c.flame ? 1.4 : 0.6), p.z + _t.z * c.segL * lenScale * (c.flame ? 1.4 : 0.6));
+    }
+  }
+  pos.needsUpdate = true;
+  if (!c.flame) c.mesh.geometry.computeVertexNormals();
+}
+
+function makeRunner() {
+  const root = new THREE.Group(), rig = new THREE.Group(); rig.position.y = 1.0; root.add(rig);
+  const body = new THREE.Group(); body.position.y = -1.206; rig.add(body); // boots rest exactly on the ground
+  // cropped jacket over a slim frame
+  part(cap(0.2, 0.24), JACKET, body, 0, 1.13, 0).scale.set(1.15, 1, 0.85);
+  part(cap(0.14, 0.06), DARK, body, 0, 0.9, 0).scale.set(1.25, 1, 0.9);
+  part(new RoundedBoxGeometry(0.05, 0.26, 0.03, 2, 0.012), glow(0xffb04a, 2.2), body, 0, 1.12, -0.19, false); // glowing zip line
+  // obsidian head, amber slit eyes
+  const head = part(new THREE.SphereGeometry(0.23, 24, 18), OBSIDIAN, body, 0, 1.58, 0); head.scale.set(0.95, 1.05, 0.95);
+  for (const sx of [-1, 1]) {
+    const e = part(new THREE.CapsuleGeometry(0.022, 0.08, 4, 8), glow(0xffc04a, 3), head, sx * 0.085, -0.01, -0.21, false);
+    e.rotation.z = Math.PI / 2 + sx * 0.38;
+  }
+  // one curved horn, one snapped stub
+  const h1 = part(new THREE.ConeGeometry(0.07, 0.24, 14), BONE, head, 0.14, 0.17, 0.02); h1.rotation.set(0.3, 0, -0.75);
+  part(new THREE.ConeGeometry(0.045, 0.2, 12), BONE, h1, 0, 0.18, 0).rotation.set(0.55, 0, 0.6);
+  const stub = part(new THREE.CylinderGeometry(0.038, 0.065, 0.09, 12), BONE, head, -0.14, 0.17, 0.02); stub.rotation.set(0.2, 0, 0.7);
+  // scarf wrap and cape shoulder
+  part(new THREE.TorusGeometry(0.14, 0.065, 10, 22), BONE, body, 0, 1.38, 0, false).rotation.x = Math.PI / 2;
+  part(new THREE.SphereGeometry(0.1, 14, 10), CAPE, body, 0.22, 1.33, 0.03).scale.set(1.25, 0.7, 1.15);
+  // limbs on pivots
+  const limb = (x, y, r, len, col, tip) => { const piv = new THREE.Group(); piv.position.set(x, y, 0); body.add(piv); part(cap(r, len, len / 2 + r * 0.4), col, piv, 0, 0, 0); if (tip) part(tip.g, tip.c, piv, 0, -(len + r * 1.2), tip.z || 0); return piv; };
+  const hand = { g: new THREE.SphereGeometry(0.06, 12, 10), c: DARK };
+  const armL = limb(-0.24, 1.3, 0.06, 0.34, JACKET, hand), armR = limb(0.24, 1.3, 0.06, 0.34, JACKET, hand);
+  // bone claws on each hand (the right one drags sparks on slides)
+  const clawGeo = new THREE.ConeGeometry(0.018, 0.09, 6);
+  for (const arm of [armL, armR]) for (const cx of [-0.035, 0, 0.035]) {
+    const cl = part(clawGeo, BONE, arm, cx, -0.47, -0.03, false); cl.rotation.x = Math.PI + 0.35;
+  }
+  // legs with knees: hip pivot -> thigh -> knee pivot -> shin -> boot (sole sits 0.644 below the hip, as before)
+  const bootGeo = new RoundedBoxGeometry(0.15, 0.12, 0.26, 3, 0.05);
+  const leg = (x) => {
+    const hip = new THREE.Group(); hip.position.set(x, 0.86, 0); body.add(hip);
+    part(cap(0.075, 0.2, 0.13), DARK, hip, 0, 0, 0);
+    const knee = new THREE.Group(); knee.position.y = -0.3; hip.add(knee);
+    part(cap(0.065, 0.2, 0.126), DARK, knee, 0, 0, 0);
+    part(bootGeo, BONE, knee, 0, -0.284, -0.05);
+    return [hip, knee];
+  };
+  const [legL, kneeL] = leg(-0.1), [legR, kneeR] = leg(0.1);
+  scene.add(root);
+  // the physics parts. rest = the shape it drifts back to when still (in body space: +z is behind Wick)
+  const chains = {
+    // keep = pull to rest shape, swing = damping of wobble relative to Wick, cone = max swing angle, stream = how much it lines up with the motion
+    hair:  makeChain({ kind: "tube", flame: true, n: 9,  segL: 0.075, anchor: [0, 1.72, 0.06],  rest: [0, 1, 0.45],     g: -10, drag: 3.2, keep: 5,   swing: 5, cone: 1.75, stream: 0.6,  wobble: 1.8, r0: 0.16, r1: 0.012 }),
+    scarf: makeChain({ kind: "ribbon",            n: 12, segL: 0.1,   anchor: [0.07, 1.38, 0.14], rest: [0.25, -0.6, 1], g: 9,   drag: 1.3, keep: 1.5, swing: 3, cone: 2.6,  stream: 0.85, wobble: 0.5, w0: 0.075, w1: 0.05, color: BONE, twist: 0.6 }),
+    cape:  makeChain({ kind: "ribbon",            n: 8,  segL: 0.1,   anchor: [0.2, 1.33, 0.15],  rest: [0.15, -1, 0.3],  g: 10,  drag: 1.1, keep: 2.5, swing: 4, cone: 1.9,  stream: 0.6,  wobble: 0.3, w0: 0.16, w1: 0.24, color: CAPE }),
+    tail:  makeChain({ kind: "tube",              n: 11, segL: 0.085, anchor: [0, 0.86, 0.15],    rest: [0, -0.3, 1],     g: 6,   drag: 1.2, keep: 4,   swing: 7, cone: 1.3,  stream: 0.7,  wobble: 0.8, r0: 0.036, r1: 0.022, color: JACKET }),
+  };
+  const tip = new THREE.Mesh(new THREE.OctahedronGeometry(0.06), glow(0xff9a3c, 2.6)); tip.scale.set(1, 1.3, 0.5); scene.add(tip);
+  // ember ribbon trailing off the tail tip at high speed and while gliding
+  const TR = 26, trGeo = new THREE.BufferGeometry(), trIdx = [];
+  trGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(TR * 6), 3));
+  trGeo.setAttribute("color", new THREE.BufferAttribute(new Float32Array(TR * 6), 3));
+  for (let i = 0; i < TR - 1; i++) { const a = i * 2; trIdx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+  trGeo.setIndex(trIdx);
+  const trail = new THREE.Mesh(trGeo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+  trail.frustumCulled = false; scene.add(trail);
+  return { root, rig, body, head, armL, armR, legL, legR, kneeL, kneeR, chains, tip, trail, trPts: Array.from({ length: TR }, () => new THREE.Vector3()), trOn: 0, trInit: false, cols: [{ c: new THREE.Vector3(), r: 0.27 }, { c: new THREE.Vector3(), r: 0.17 }, { c: new THREE.Vector3(), r: 0.25 }],
+    colL: [new THREE.Vector3(0, 1.12, 0), new THREE.Vector3(0, 0.86, 0), new THREE.Vector3(0, 1.58, 0)], lean: 0, sq: 0, sqV: 0, roll: 0 };
+}
+// Runs every frame after Wick has been posed. hs = horizontal speed, flow = combo: the flame grows and burns brighter with both.
+const _tr3 = new THREE.Vector3(), _trH = new THREE.Vector3(), _back = new THREE.Vector3(), _cam = new THREE.Vector3();
+function updateWick(r, dt, t, hs, flow, dashing, vel, gliding) {
+  r.root.updateMatrixWorld(true);
+  const M = r.body.matrixWorld; M.decompose(_pos, _q, _scl);
+  _right.set(1, 0, 0).applyQuaternion(_q);
+  r.cols.forEach((c, i) => c.c.copy(r.colL[i]).applyMatrix4(M));
+  const fl = 1 + Math.min(flow, 20) * 0.03 + clamp(hs / 26, 0, 1) * 0.35 + (dashing ? 0.35 : 0);
+  const C = r.chains;
+  const move = clamp(hs / 8, 0, 1); // 0 when idle, 1 at a run: idle chains get extra drag and no wind noise
+  // streaming directions: opposite to the real velocity (3D for cloth and tail, flat for the flame, which always rises)
+  const sp = vel.length(), tk3 = clamp((sp - 2) / 10, 0, 1), tkH = clamp((hs - 2) / 10, 0, 1);
+  _back.set(0, 0, 1).applyQuaternion(_q);
+  _tr3.copy(vel).multiplyScalar(-1 / Math.max(sp, 1e-4));
+  _tr3.addScaledVector(_back, _tr3.dot(_back) < -0.2 ? 0.8 : 0.35).normalize(); // a backward bias: never stream through the body or hang in front of the legs
+  _trH.set(-vel.x, 0, -vel.z).normalize();
+  simChain(C.hair, M, _q, dt, t, r.cols, fl, move, _trH, tkH); drawChain(C.hair, _right, t, fl);
+  C.hair.mesh.material.color.setScalar(1 + Math.min(flow, 20) * 0.025);
+  // the cape flares out wide on a glide and a little at speed
+  r.capeW = lerp(r.capeW || 1, 1 + (gliding ? 0.7 : 0) + move * 0.2, 1 - Math.exp(-dt * 5)); C.cape.wScale = r.capeW;
+  for (const k of ["scarf", "cape", "tail"]) { simChain(C[k], M, _q, dt, t, r.cols, 1, move, _tr3, tk3); drawChain(C[k], _right, t); }
+  const tipP = C.tail.pts[C.tail.n - 1];
+  r.tip.position.copy(tipP); r.tip.lookAt(C.tail.pts[C.tail.n - 2]);
+  // the tail tip shows your swing: a bright ember when it's ready, a dull coal once spent, and a pop when it comes back
+  if (typeof p !== "undefined" && p) { const ready = p.swingCharge !== false || p.swing, fl2 = p.tipFlash || 0; p.tipFlash = Math.max(0, fl2 - dt * 3);
+    r.tip.material.color.setHex(ready ? 0xff9a3c : 0x4a2a22).multiplyScalar(ready ? 2.6 + fl2 * 4 : 1); r.tip.scale.set(1, 1.3, 0.5).multiplyScalar((ready ? 1.3 : 0.8) + fl2 * 1.5); }
+  // ember trail: fades in at high speed / gliding, follows the tail tip's real path
+  r.trOn = lerp(r.trOn, clamp((sp - 13) / 8, 0, 1) + (gliding ? 0.8 : 0) + (dashing ? 1 : 0), 1 - Math.exp(-dt * 6));
+  const P = r.trPts, TR = P.length;
+  if (!r.trInit || P[0].distanceTo(tipP) > 3) { P.forEach(v => v.copy(tipP)); r.trInit = true; }
+  for (let i = TR - 1; i > 0; i--) P[i].lerp(P[i - 1], Math.min(1, dt * 40));
+  P[0].copy(tipP);
+  const pos = r.trail.geometry.attributes.position, col = r.trail.geometry.attributes.color, on = Math.min(1, r.trOn);
+  r.trail.visible = on > 0.02;
+  if (r.trail.visible) {
+    for (let i = 0; i < TR; i++) {
+      const a = P[Math.max(0, i - 1)], b = P[Math.min(TR - 1, i + 1)];
+      _t.subVectors(b, a); _cam.subVectors(camera.position, P[i]); _n.crossVectors(_t, _cam); if (_n.lengthSq() < 1e-8) _n.set(0, 1, 0); _n.normalize();
+      const u = i / (TR - 1), w = 0.07 * (1 - u) * on, k = (1 - u) * (1 - u) * on;
+      pos.setXYZ(i * 2, P[i].x - _n.x * w, P[i].y - _n.y * w, P[i].z - _n.z * w);
+      pos.setXYZ(i * 2 + 1, P[i].x + _n.x * w, P[i].y + _n.y * w, P[i].z + _n.z * w);
+      for (const j of [0, 1]) col.setXYZ(i * 2 + j, 2.4 * k, 0.9 * k, 0.3 * k);
+    }
+    pos.needsUpdate = true; col.needsUpdate = true;
+  }
+}
+// pose codes: 0 run, 1 air, 2 slide, 3 wall, 4 stumble, 5 trick/roll (tuck), 6 glide, 7 idle, 8 dash, 9 mantle
+// Each joint is a critically damped spring chasing its target pose: it starts moving on the very same frame
+// (no input delay) but accelerates and settles smoothly instead of snapping. Positive x-rotation = limb swings forward;
+// knees (kl/kr) bend with negative values (shin folds back).
+const POSE_KEYS = ["clawS", "lx", "rx", "lz", "rz", "kl", "kr", "alx", "arx", "alz", "arz", "lean", "rigY", "twist", "roll"];
+const strideAmp = (speed) => clamp(0.4 + speed / RUN * 0.6, 0.4, 1.15); // short quick steps when slow, long strides at speed
+function pose(r, code, phase, speed, wallSide = 0, dt = 1 / 60, vy = 0) {
+  const s = Math.sin(phase), c = Math.cos(phase), fast = clamp((speed - 20) / 8, 0, 1);
+  const T = { clawS: 1, lx: 0, rx: 0, lz: 0, rz: 0, kl: -0.08, kr: -0.08, alx: 0, arx: 0, alz: 0.2, arz: -0.2, lean: 0, rigY: 1.0, twist: 0, roll: 0 };
+  let w = 16; // spring stiffness: higher = tighter
+  if (code === 0) {        // run: the swinging leg folds at the knee, the planted leg stays long; hips drop as the legs spread
+    const amp = strideAmp(speed);
+    Object.assign(T, { lx: s * amp, rx: -s * amp, kl: -(0.12 + 1.3 * Math.max(0, c)) * amp, kr: -(0.12 + 1.3 * Math.max(0, -c)) * amp,
+      alx: lerp(-s * 0.9 * amp, -1.15, fast), arx: lerp(s * 0.9 * amp, -1.15, fast), alz: lerp(0.25, 0.35, fast), lean: -0.2 - fast * 0.18,
+      rigY: 1.0 - 0.64 * (1 - Math.cos(s * amp)) * 0.34 + Math.abs(c) * 0.025 * amp, twist: s * 0.16 * amp * (1 - fast * 0.6) });
+    T.arz = -T.alz; w = 30;
+  } else if (code === 1) { // air: knees tuck on the way up, legs reach down for the landing
+    const up = clamp(vy / 12, 0, 1), down = clamp(-vy / 14, 0, 1);
+    Object.assign(T, { lx: 0.35 + up * 1.0 - down * 0.25, rx: -0.45 + up * 0.85 + down * 0.3, kl: -0.35 - up * 1.3 + down * 0.25, kr: -0.6 - up * 1.0 + down * 0.4,
+      alx: up * 0.9 - down * 0.2, arx: up * 0.6 - down * 0.2, alz: 0.35 + down * 0.65, arz: -0.35 - down * 0.65, lean: -0.08 - up * 0.1 + down * 0.06, rigY: 1.0 + up * 0.04 });
+    w = 14;
+  } else if (code === 2) { // side-on claw slide: body turned sideways and crouched low, leading claw scraping the ground,
+    // front leg folded under, back leg kicked out, free arm up for balance (the head keeps looking where you're going)
+    // (tuned so the back foot, front knee and claw all touch the ground; the claw arm stretches a little, cartoon-style, to reach)
+    Object.assign(T, { twist: 1.25, roll: -0.2, lean: 0, rigY: 0.7, rx: 1.2, rz: 0.9, kr: -2.6, lx: 0.15, lz: 1.05, kl: -0.1,
+      arx: 0.3, arz: -0.3, alx: -0.6, alz: 1.6, clawS: 1.45 });
+    w = 22;
+  } else if (code === 3) { Object.assign(T, { lx: 0.6, kl: -1.0, rx: -0.5, kr: -0.3, alz: wallSide > 0 ? 0.4 : 2.6, arz: wallSide > 0 ? -2.6 : -0.4, lean: -0.1 }); w = 20; }
+  else if (code === 4) { Object.assign(T, { lx: -0.3, kl: -0.6, rx: 0.7, kr: -0.2, alx: -1.6, arx: -1.2, lean: -0.5, rigY: 0.95 }); w = 18; }
+  else if (code === 5) { Object.assign(T, { lx: 1.7, rx: 1.7, kl: -2.3, kr: -2.3, alx: 1.2, arx: 1.2, alz: 0.3, arz: -0.3, rigY: 1.05 }); w = 24; } // tight tuck
+  else if (code === 6) { // glide: arms out, knees trailing, a slow lazy sway
+    Object.assign(T, { lx: 0.2 + Math.sin(phase * 0.5) * 0.15, rx: -0.2 - Math.sin(phase * 0.5) * 0.15, kl: -0.5, kr: -0.75, alx: -0.2, arx: -0.2,
+      alz: 1.1 + Math.sin(phase * 0.4) * 0.12, arz: -1.1 + Math.sin(phase * 0.4) * 0.12, lean: -0.5, roll: Math.sin(phase * 0.4) * 0.1 });
+    w = 10;
+  }
+  else if (code === 7) { Object.assign(T, { lx: 0.05, rx: -0.05, kl: -0.06, kr: -0.06, alz: 0.15, arz: -0.15, rigY: 1.0 + Math.sin(phase * 0.3) * 0.02 }); w = 12; }
+  else if (code === 8) { Object.assign(T, { lx: 0.5, kl: -0.35, rx: -0.7, kr: -1.3, alx: -1.25, arx: -1.25, alz: 0.45, arz: -0.45, lean: -0.55, rigY: 0.95 }); w = 26; } // dash: arms swept back, diving forward
+  else if (code === 9) { Object.assign(T, { lx: 1.5, kl: -1.9, rx: 0.2, kr: -0.4, alx: 0.5, arx: 0.5, alz: 0.35, arz: -0.35, lean: -0.4, rigY: 0.92 }); w = 26; } // mantle: knee up onto the ledge, hands pushing down
+  else if (code === 10) { // swing: lean into the drop with legs trailing, tuck tight through the bottom, legs swing up after
+    const down = clamp(-vy / 9, 0, 1), up = clamp(vy / 9, 0, 1), bottom = clamp(1 - Math.abs(vy) / 5, 0, 1);
+    Object.assign(T, { lx: -0.35 * down + 1.3 * bottom + 0.9 * up, rx: -0.55 * down + 1.1 * bottom + 0.7 * up,
+      kl: -0.25 - 1.6 * bottom - 0.6 * up, kr: -0.4 - 1.5 * bottom - 0.5 * up, alx: -0.7 * down + 0.4 * up, arx: -0.7 * down + 0.4 * up,
+      alz: 1.0 + 0.3 * down, arz: -1.0 - 0.3 * down, lean: -0.45 * down + 0.25 * up, rigY: 1.0 - bottom * 0.05 });
+    w = 13;
+  }
+  else if (code === 11) { Object.assign(T, { lx: -0.35, rx: -0.6, kl: -0.1, kr: -0.25, alx: -0.3, arx: -0.3, alz: 2.4, arz: -2.4, lean: -0.3, rigY: 1.04 }); w = 18; } // fling: stretched out, arms wide
+  else if (code === 13) { Object.assign(T, { lx: -0.35, rx: 0.25, kl: -0.15, kr: -0.5, alx: 1.1, arx: 0.7, alz: 0.4, arz: -0.4, lean: -0.15, rigY: 1.06 }); w = 30; } // push-off
+  else if (code === 14) { Object.assign(T, { lx: 1.0, rx: 0.8, kl: -1.5, kr: -1.3, alx: -0.7, arx: -0.7, alz: 0.5, arz: -0.5, lean: -0.25, rigY: 0.9 }); w = 22; }  // coiled for the next jump
+  else if (code === 12) { Object.assign(T, { lx: 0.7, kl: -1.2, rx: -0.4, kr: -0.5, alx: 0.6, arx: 0.3, alz: 0.9, arz: -0.7, lean: 0.25, rigY: 0.82, twist: 0.25 }); w = 24; } // skid: braced, leaning back
+  T.rigY -= clamp(r.sq, 0, 0.6) * 0.25; // landings sink the body a little
+  // blended transitions: right after the move changes, the springs loosen so one pose flows into the next
+  // instead of snapping (then tighten again so the new pose reads clearly)
+  if (code !== r.lastCode) { r.lastCode = code; r.blendT = 0.16; }
+  r.blendT = Math.max(0, (r.blendT || 0) - dt);
+  w *= 1 - 0.5 * (r.blendT / 0.16);
+  // Exact critically damped spring step: stable at ANY frame rate. (A step-by-step version blew up below ~35 fps
+  // with the stiff run/dash springs, which flung the model into the sky.)
+  const st = Math.min(dt, 0.05), S = r.ps || (r.ps = {}), V = r.pv || (r.pv = {}), e = Math.exp(-w * st);
+  for (const k of POSE_KEYS) {
+    if (S[k] === undefined || !isFinite(S[k]) || !isFinite(V[k])) { S[k] = T[k]; V[k] = 0; }
+    const x = S[k] - T[k], j = (V[k] + w * x) * st;
+    S[k] = T[k] + (x + j) * e; V[k] = (V[k] - w * j) * e;
+  }
+  r.legL.rotation.x = S.lx; r.legR.rotation.x = S.rx;
+  r.legL.rotation.z = -S.lz; r.legR.rotation.z = S.rz; // lz / rz: positive = that leg swings out to the side
+  r.kneeL.rotation.x = Math.min(0, S.kl); r.kneeR.rotation.x = Math.min(0, S.kr); // knees never bend backwards
+  r.armL.rotation.x = S.alx; r.armR.rotation.x = S.arx; r.armR.scale.y = S.clawS;
+  // alz/arz: positive alz = left arm swings OUT, negative arz = right arm swings out (the left arm hangs at -x, so it needs -alz)
+  r.armL.rotation.z = -S.alz; r.armR.rotation.z = -S.arz;
+  r.rig.position.y = S.rigY; r.lean = S.lean;
+  r.body.rotation.y = S.twist; r.body.rotation.z = S.roll;
+}
+// squash & stretch spring: kick it on jumps (negative = stretch) and landings (positive = squash)
+function springSquash(r, dt) {
+  const n = Math.ceil(Math.min(dt, 0.05) / 0.008), st = Math.min(dt, 0.05) / n; // small sub-steps: stable at low frame rates
+  for (let i = 0; i < n; i++) { r.sqV += (-r.sq * 230 - r.sqV * 20) * st; r.sq += r.sqV * st; }
+  if (!isFinite(r.sq) || !isFinite(r.sqV)) { r.sq = 0; r.sqV = 0; }
+  const s = clamp(r.sq, -0.5, 0.6);
+  r.rig.scale.set(1 + s * 0.22, 1 - s * 0.3, 1 + s * 0.22);
+}
+
+const runner = makeRunner();
+
+// ---- sparks: Wick's right claw scrapes them off the ground while sliding. More speed = more (and longer, hotter) sparks. ----
+const SPK = 300, spkPos = new Float32Array(SPK * 3).fill(-999), spkCol = new Float32Array(SPK * 3), spk = [];
+for (let i = 0; i < SPK; i++) spk.push({ life: 0, max: 1, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, floor: 0, ramp: null });
+const spkGeo = new THREE.BufferGeometry();
+spkGeo.setAttribute("position", new THREE.BufferAttribute(spkPos, 3)); spkGeo.setAttribute("color", new THREE.BufferAttribute(spkCol, 3));
+const spkTex = (() => { const c = document.createElement("canvas"); c.width = c.height = 32; const g = c.getContext("2d"), gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+  gr.addColorStop(0, "rgba(255,255,255,1)"); gr.addColorStop(0.3, "rgba(255,255,255,0.85)"); gr.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = gr; g.fillRect(0, 0, 32, 32); return new THREE.CanvasTexture(c); })();
+const sparks = new THREE.Points(spkGeo, new THREE.PointsMaterial({ size: 0.13, map: spkTex, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+sparks.frustumCulled = false; scene.add(sparks);
+let spkNext = 0, spkAcc = 0;
+const _claw = new THREE.Vector3();
+function updateSparks(dt) {
+  const st = Math.min(dt, 0.05);
+  if (state === "play" && p.grounded && p.slideT > 0 && p.hs > 4) {
+    spkAcc += clamp((p.hs - 4) * 10, 0, 380) * (p.onRamp ? 1.3 : 1) * st; // emission rate grows with speed
+    _claw.set(0, -0.5, -0.03).applyMatrix4(runner.armR.matrixWorld);
+    const ground = p.onRamp ? rampH(p.onRamp.r, _claw.x, _claw.z) : p.y, sp = p.hs, dx = p.vx / sp, dz = p.vz / sp, heat = clamp(sp / 26, 0.3, 1.3);
+    while (spkAcc >= 1) {
+      spkAcc -= 1; const s = spk[spkNext]; spkNext = (spkNext + 1) % SPK;
+      s.x = _claw.x + rnd(-0.06, 0.06); s.z = _claw.z + rnd(-0.06, 0.06); s.y = ground + 0.04;
+      const keep = rnd(0.1, 0.55), side = rnd(-2.2, 2.2) * heat; // flung up and sideways, slower than you so they trail behind
+      s.vx = p.vx * keep + dz * side; s.vz = p.vz * keep - dx * side; s.vy = rnd(1.0, 4.2) * (0.7 + heat * 0.6) + (p.onRamp ? p.rampSV * keep : 0);
+      s.life = s.max = rnd(0.2, 0.45) * (0.6 + heat * 0.7); s.ramp = p.onRamp ? p.onRamp.r : null; s.floor = ground;
+    }
+  } else spkAcc = 0;
+  for (let i = 0; i < SPK; i++) {
+    const s = spk[i];
+    if (s.life <= 0) { spkPos[i * 3 + 1] = -999; continue; }
+    s.life -= st; s.vy -= 24 * st; const dr = Math.exp(-st * 1.8); s.vx *= dr; s.vz *= dr;
+    s.x += s.vx * st; s.y += s.vy * st; s.z += s.vz * st;
+    const fl = s.ramp ? rampH(s.ramp, s.x, s.z) : s.floor;
+    if (s.y < fl && s.vy < 0) { s.y = fl; s.vy *= -0.35; s.vx *= 0.6; s.vz *= 0.6; } // little bounces
+    const k = Math.max(0, s.life / s.max);
+    spkPos[i * 3] = s.x; spkPos[i * 3 + 1] = s.y; spkPos[i * 3 + 2] = s.z;
+    spkCol[i * 3] = 3.2 * k; spkCol[i * 3 + 1] = (0.45 + 1.7 * k * k) * k; spkCol[i * 3 + 2] = 0.7 * k * k * k; // white-hot to orange to out
+  }
+  spkGeo.attributes.position.needsUpdate = true; spkGeo.attributes.color.needsUpdate = true;
+}
+const shock = new THREE.Mesh(new THREE.RingGeometry(0.8, 1.15, 48), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffb070).multiplyScalar(2), transparent: true, side: THREE.DoubleSide, toneMapped: false }));
+shock.rotation.x = -Math.PI / 2; shock.visible = false; scene.add(shock);
+// speed lines live in camera space so they work in any direction you run
+const lines = [], lineGeo = new THREE.CapsuleGeometry(0.025, 5, 2, 4); lineGeo.rotateX(Math.PI / 2);
+const lineGroup = new THREE.Group(); camera.add(lineGroup); scene.add(camera);
+function resetLine(m, init) { const a = rnd(0, TAU), r = rnd(2.5, 7); m.position.set(Math.cos(a) * r, Math.sin(a) * r * 0.6, init ? -rnd(5, 45) : -rnd(35, 50)); }
+for (let i = 0; i < 46; i++) { const m = new THREE.Mesh(lineGeo, new THREE.MeshBasicMaterial({ color: 0xffe0c0, transparent: true, opacity: 0, fog: false, depthWrite: false })); lineGroup.add(m); lines.push(m); resetLine(m, true); }
+
+// ================= Audio: chill rock + soft effects =================
+let actx = null, master, musicBus, musicLP, sfxBus, windGain, windF, noiseBuf, nextNote = 0, step = 0;
+function initAudio() {
+  if (actx) { if (actx.state === "suspended") actx.resume(); return; }
+  const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+  actx = new AC();
+  const comp = actx.createDynamicsCompressor(); comp.threshold.value = -18; comp.ratio.value = 3; comp.connect(actx.destination);
+  master = actx.createGain(); master.gain.value = 0.9 * SET.vol; master.connect(comp);
+  musicLP = actx.createBiquadFilter(); musicLP.type = "lowpass"; musicLP.frequency.value = 3200; musicLP.Q.value = 0.5;
+  musicBus = actx.createGain(); musicBus.gain.value = SET.mus; musicBus.connect(musicLP); musicLP.connect(master);
+  buildRockBuses();
+  sfxBus = actx.createGain(); sfxBus.gain.value = 0.8; sfxBus.connect(master);
+  noiseBuf = actx.createBuffer(1, actx.sampleRate * 2, actx.sampleRate); const d = noiseBuf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  const src = actx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
+  windF = actx.createBiquadFilter(); windF.type = "bandpass"; windF.frequency.value = 500; windF.Q.value = 0.6;
+  windGain = actx.createGain(); windGain.gain.value = 0;
+  src.connect(windF); windF.connect(windGain); windGain.connect(sfxBus); src.start();
+}
+function tone(f, dur, type, vol, { slide = 0, at = 0, dest = null, attack = 0.005 } = {}) {
+  if (!actx) return;
+  const t = at || actx.currentTime, o = actx.createOscillator(), g = actx.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, t); if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(25, f + slide), t + dur);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); g.connect(dest || sfxBus); o.start(t); o.stop(t + dur + 0.05);
+}
+function hiss(dur, vol, f, { at = 0, dest = null, q = 0.8, type = "bandpass" } = {}) {
+  if (!actx) return;
+  const t = at || actx.currentTime, s = actx.createBufferSource(); s.buffer = noiseBuf;
+  const fl = actx.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = actx.createGain();
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  s.connect(fl); fl.connect(g); g.connect(dest || sfxBus); s.start(t, Math.random()); s.stop(t + dur + 0.02);
+}
+const midi = (m) => 440 * Math.pow(2, (m - 69) / 12);
+// ---- chill alt-rock: double-tracked overdriven guitars through an amp + cab sim, a live kit in a room, a bass locked to the kick ----
+const BPM = 120;
+// Em - C - G - D. CH is also what the sfx chimes are tuned to
+const CH = [[52, 55, 59, 62], [48, 52, 55, 59], [55, 59, 62, 67], [50, 54, 57, 62]];
+const ROOT = [40, 36, 43, 38];                  // power chords voiced low and thick: E2, C2, G2, D2
+const LEAD = [64, 67, 69, 71, 74, 76, 79];      // E minor pentatonic, singing range
+let gtrL, gtrR, leadAmp, bassIn, drumBus, roomSend, melIdx = 3;
+function ampCurve() { // asymmetric soft clip, like a pushed tube amp
+  const c = new Float32Array(2048);
+  for (let i = 0; i < 2048; i++) { const x = i / 1024 - 1; c[i] = x >= 0 ? Math.tanh(x * 6) : Math.tanh(x * 4.5) * 0.95; }
+  return c;
+}
+function makeAmp(pan, level, bright = 4200) {
+  const inp = actx.createGain();
+  const hp = actx.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 85;
+  const sh = actx.createWaveShaper(); sh.curve = ampCurve(); sh.oversample = "4x";
+  const scoop = actx.createBiquadFilter(); scoop.type = "peaking"; scoop.frequency.value = 650; scoop.Q.value = 0.9; scoop.gain.value = -4;
+  const pres = actx.createBiquadFilter(); pres.type = "peaking"; pres.frequency.value = 2300; pres.Q.value = 1; pres.gain.value = 3;
+  const cab1 = actx.createBiquadFilter(); cab1.type = "lowpass"; cab1.frequency.value = bright; cab1.Q.value = 0.8;
+  const cab2 = actx.createBiquadFilter(); cab2.type = "lowpass"; cab2.frequency.value = bright * 1.6; cab2.Q.value = 0.5;
+  const out = actx.createGain(); out.gain.value = level;
+  const pn = actx.createStereoPanner(); pn.pan.value = pan;
+  inp.connect(hp); hp.connect(sh); sh.connect(scoop); scoop.connect(pres); pres.connect(cab1); cab1.connect(cab2); cab2.connect(out); out.connect(pn); pn.connect(musicBus);
+  const send = actx.createGain(); send.gain.value = 0.18; out.connect(send); send.connect(roomSend);
+  return inp;
+}
+function buildRockBuses() {
+  // small room reverb from a generated impulse
+  const len = actx.sampleRate * 1.3, ir = actx.createBuffer(2, len, actx.sampleRate);
+  for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2); }
+  const conv = actx.createConvolver(); conv.buffer = ir;
+  roomSend = actx.createGain(); roomSend.gain.value = 1;
+  const roomOut = actx.createGain(); roomOut.gain.value = 0.28;
+  roomSend.connect(conv); conv.connect(roomOut); roomOut.connect(musicBus);
+  gtrL = makeAmp(-0.75, 0.11); gtrR = makeAmp(0.75, 0.11);
+  leadAmp = makeAmp(0.1, 0.09, 3400);
+  const leadDelay = actx.createDelay(1), fb = actx.createGain(), dl = actx.createGain();
+  leadDelay.delayTime.value = 60 / BPM * 0.75; fb.gain.value = 0.32; dl.gain.value = 0.35;
+  leadAmp.connect(leadDelay); leadDelay.connect(fb); fb.connect(leadDelay); leadDelay.connect(dl); dl.connect(musicBus);
+  // bass: saw + sub, lightly driven, rounded off
+  bassIn = actx.createGain();
+  const bsh = actx.createWaveShaper(), bc = new Float32Array(512); for (let i = 0; i < 512; i++) { const x = i / 256 - 1; bc[i] = Math.tanh(x * 2); } bsh.curve = bc;
+  const blp = actx.createBiquadFilter(); blp.type = "lowpass"; blp.frequency.value = 900; blp.Q.value = 0.7;
+  const bg = actx.createGain(); bg.gain.value = 0.32;
+  bassIn.connect(bsh); bsh.connect(blp); blp.connect(bg); bg.connect(musicBus);
+  drumBus = actx.createGain(); drumBus.gain.value = 1; drumBus.connect(musicBus);
+  const ds = actx.createGain(); ds.gain.value = 0.3; drumBus.connect(ds); ds.connect(roomSend);
+}
+function gtrChord(t, root, dur, vol, mute) { // power chord, double-tracked left/right, palm mute = short + darker
+  for (const [amp, det, off] of [[gtrL, -7, 0], [gtrR, 6, 0.012]]) {
+    let dest = amp;
+    if (mute) { dest = actx.createBiquadFilter(); dest.type = "lowpass"; dest.frequency.value = 750; dest.Q.value = 1.2; dest.connect(amp); }
+    [root, root + 7, root + 12].forEach((n, i) => {
+      const o = actx.createOscillator(), g = actx.createGain(), tt = t + off + i * 0.006;
+      o.type = "sawtooth"; o.frequency.value = midi(n); o.detune.value = det + rnd(-3, 3);
+      g.gain.setValueAtTime(0.0001, tt); g.gain.exponentialRampToValueAtTime(vol, tt + 0.004);
+      if (mute) g.gain.exponentialRampToValueAtTime(0.0001, tt + 0.13);
+      else { g.gain.exponentialRampToValueAtTime(vol * 0.55, tt + 0.35); g.gain.exponentialRampToValueAtTime(0.0001, tt + dur); }
+      o.connect(g); g.connect(dest); o.start(tt); o.stop(tt + (mute ? 0.16 : dur) + 0.05);
+    });
+    hiss(0.015, 0.25, 2500, { at: t + off, dest: amp, q: 0.6 }); // pick attack
+  }
+}
+function leadNote(t, n, dur) {
+  const o = actx.createOscillator(), g = actx.createGain(), lfo = actx.createOscillator(), lg = actx.createGain();
+  o.type = "sawtooth"; o.frequency.setValueAtTime(midi(n - 1), t); o.frequency.exponentialRampToValueAtTime(midi(n), t + 0.05); // little slide into the note
+  lfo.frequency.value = 5.5; lg.gain.setValueAtTime(0, t); lg.gain.linearRampToValueAtTime(midi(n) * 0.012, t + dur * 0.6); // vibrato blooms in
+  lfo.connect(lg); lg.connect(o.frequency);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.12, t + 0.01); g.gain.exponentialRampToValueAtTime(0.06, t + dur * 0.7); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); g.connect(leadAmp); o.start(t); lfo.start(t); o.stop(t + dur + 0.05); lfo.stop(t + dur + 0.05);
+}
+function kick(t) {
+  const o = actx.createOscillator(), g = actx.createGain();
+  o.type = "sine"; o.frequency.setValueAtTime(155, t); o.frequency.exponentialRampToValueAtTime(48, t + 0.09);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.9, t + 0.003); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.38);
+  o.connect(g); g.connect(drumBus); o.start(t); o.stop(t + 0.42);
+  hiss(0.012, 0.18, 3500, { at: t, dest: drumBus, q: 0.7 });
+}
+function snare(t, v = 1) {
+  hiss(0.2, 0.42 * v, 1800, { at: t, dest: drumBus, q: 0.6 });
+  hiss(0.14, 0.16 * v, 6000, { at: t, dest: drumBus, type: "highpass", q: 0.5 });
+  tone(205, 0.11, "triangle", 0.28 * v, { slide: -45, at: t, dest: drumBus });
+}
+const hat = (t, open) => hiss(open ? 0.22 : 0.035, open ? 0.09 : 0.07, 7500, { at: t, dest: drumBus, type: "highpass", q: 0.6 });
+const crash = (t) => hiss(1.8, 0.16, 4800, { at: t, dest: drumBus, type: "highpass", q: 0.4 });
+const tom = (t, f) => tone(f, 0.28, "sine", 0.45, { slide: -f * 0.4, at: t, dest: drumBus });
+function playStep(s, t) {
+  const i = s % 16, bar = Math.floor(s / 16) % 4, f = state === "play" ? p.combo : 0, sp = state === "play" ? p.hs : 0;
+  const hype = state === "play" ? (f >= 10 ? 2 : f >= 3 || sp > 9 ? 1 : 0) : 0;
+  const r = ROOT[bar];
+  // drums: a steady rock beat; fill into every 4th bar
+  if (i === 0 || i === 8 || (i === 10 && hype >= 1) || (i === 7 && bar % 2 === 1)) kick(t);
+  if (i === 4 || i === 12) snare(t);
+  if (bar === 3 && i >= 12) { if (i === 13) snare(t, 0.6); if (i === 14) tom(t, 170); if (i === 15) tom(t, 120); }
+  else if (i % 2 === 0) hat(t, hype >= 2 && i % 4 === 2);
+  if (i === 0 && (bar === 0 || hype >= 2)) crash(t);
+  // bass locked to the guitar: 8ths on the root, up to the octave on the "and of 4"
+  if (i % 2 === 0) {
+    const n = i === 14 && bar % 2 === 1 ? r + 12 : r;
+    tone(midi(n), 0.2, "sawtooth", i % 8 === 0 ? 0.5 : 0.38, { at: t, dest: bassIn, attack: 0.006 });
+    tone(midi(n), 0.2, "sine", 0.35, { at: t, dest: bassIn, attack: 0.006 });
+  }
+  // rhythm guitar
+  if (hype === 0) {
+    if (i === 0) gtrChord(t, r, 1.8, 0.09);
+    if (i === 6 || i === 10) gtrChord(t, r, 0.2, 0.08, true);
+  } else if (hype === 1) {                     // driving palm-muted 8ths with open accents
+    if (i === 0 || i === 6 || i === 12) gtrChord(t, r, 0.45, 0.09);
+    else if (i % 2 === 0) gtrChord(t, r, 0.2, 0.085, true);
+  } else {                                      // full open 8ths, wall of guitar
+    if (i % 2 === 0) gtrChord(t, r, i % 8 === 0 ? 0.6 : 0.3, i % 4 === 0 ? 0.095 : 0.08);
+  }
+  // lead guitar: a slow, singing line once you're flowing
+  if (hype >= 1 && (i === 0 || i === 6 || (hype >= 2 && (i === 10 || i === 12))) && Math.random() < 0.85) {
+    melIdx = clamp(melIdx + Math.floor(rnd(-2, 3)), 0, LEAD.length - 1);
+    leadNote(t, LEAD[melIdx], i === 0 ? 0.9 : 0.45);
+  }
+}
+const MUSIC_ON = false; // music switched off for now (set true to bring it back, and un-hide the MUSIC slider)
+setInterval(() => {
+  if (!MUSIC_ON || !actx || !gtrL) return;
+  if (nextNote < actx.currentTime + 0.01) nextNote = actx.currentTime + 0.05;
+  while (nextNote < actx.currentTime + 0.12) {
+    const len = 60 / BPM / 4;
+    playStep(step, Math.max(actx.currentTime + 0.005, nextNote + (Math.random() - 0.5) * 0.004));
+    nextNote += len; step++;
+  }
+}, 25);
+const sfx = {
+  jump: () => { tone(320, 0.18, "sine", 0.1, { slide: 260 }); hiss(0.12, 0.04, 2200); },
+  wall: () => { const c = CH[Math.floor(step / 16) % 4]; tone(midi(c[2] + 12), 0.18, "triangle", 0.07); tone(midi(c[3] + 12), 0.2, "sine", 0.05, { at: actx && actx.currentTime + 0.04 }); hiss(0.1, 0.06, 3000); },
+  land: () => { tone(120, 0.12, "sine", 0.18, { slide: -50 }); hiss(0.07, 0.05, 700); },
+  dash: () => { hiss(0.35, 0.12, 1800); tone(240, 0.3, "sine", 0.07, { slide: 500 }); },
+  slide: () => hiss(0.5, 0.06, 900),
+  whoosh: () => { hiss(0.45, 0.1, 1200); tone(180, 0.4, "sine", 0.05, { slide: 220 }); }, // bottom of a swing
+  slam: () => { tone(90, 0.5, "sine", 0.45, { slide: -40 }); hiss(0.35, 0.2, 400); },
+  ring: () => { const c = CH[Math.floor(step / 16) % 4]; c.forEach((n, i) => tone(midi(n + 24), 0.5, "sine", 0.05, { at: actx && actx.currentTime + i * 0.04 })); hiss(0.5, 0.08, 3000); },
+  trick: (n) => { const c = CH[Math.floor(step / 16) % 4]; [...c, c[0] + 12].slice(0, 2 + n).forEach((m, i) => tone(midi(m + 12), 0.3, "triangle", 0.06, { at: actx && actx.currentTime + i * 0.06 })); },
+  wipe: () => { hiss(0.4, 0.18, 500); tone(160, 0.35, "sine", 0.12, { slide: -90 }); },
+  vault: () => tone(520, 0.12, "sine", 0.06, { slide: 260 }),
+  beep: (hi) => tone(hi ? 1046 : 523, hi ? 0.5 : 0.18, "sine", 0.12),
+  finish: () => [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, 0.5, "triangle", 0.07, { at: actx && actx.currentTime + i * 0.08 })),
+};
+
+// ================= Player: fully player-controlled, third person =================
+const G = 32, JUMP = 12.5, RUN = 12, MAXS = 32, HW = 0.35, GLIDE_MAX = 2.2;
+const SPAWN = { x: 0, y: 0, z: 8 };
+const cv = renderer.domElement;
+let camDip = 0, camDipV = 0;
+let p, state = "menu", phase = 0, clock = 0, camShake = 0, camYaw = 0, camPitch = 0.3, lastMouse = -9, safe = { ...SPAWN };
+function resetPlayer() {
+  p = { x: SPAWN.x, y: SPAWN.y, z: SPAWN.z, vx: 0, vy: 0, vz: 0, hs: 0, facing: 0, turnRate: 0, grounded: true, coyote: 0, jumpBuf: 0,
+        slideT: 0, slideBuf: 0, dashT: 0, dashKeep: 0, swing: null, swingCD: 0, dashGround: false, airDash: true, dashCD: 0, wallN: null, wallBox: null, wallT: 0, wallSide: 0, lastWall: null,
+        slam: false, stumbleT: 0, trick: null, trickNext: null, tricks: [], airT: 0, combo: 0, comboT: 0, h: 1.8, lastC: -9, fovKick: 0,
+        spin: 0, flip: 0, glide: GLIDE_MAX, gliding: false, cutOK: false, safeT: 0, rollT: 0, mantleT: 0, visOff: 0, landT: -9, landImpact: 0, onRamp: null, rampSV: 0 };
+  camYaw = 0; safe = { ...SPAWN };
+  for (const r of rings) r.cd = 0;
+}
+resetPlayer();
+const keys = {};
+const locked = () => document.pointerLockElement === cv;
+addEventListener("keydown", (e) => {
+  if (["Space", "KeyW", "KeyA", "KeyS", "KeyD", "KeyC", "ShiftLeft", "ShiftRight", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Tab"].includes(e.code)) e.preventDefault();
+  if (e.repeat) return;
+  keys[e.code] = true;
+  initAudio();
+  if (state === "menu") { if (e.code === "Enter") startPlay(); return; }
+  if (state === "pause") { if (e.code === "Escape") resume(); return; }
+  if (e.code === "Escape") return pauseGame();
+  if (e.code === "Space") {
+    p.jumpBuf = 0.2; // jump buffer: pressed just before landing still counts
+    // glide needs a FRESH press in the air (holding the jump button never turns into a glide) and some height:
+    // close to the ground the press is always your next jump, never a glide
+    p.glideArmed = !p.grounded && p.coyote <= 0 && !p.swing && p.y - groundUnder(p.x, p.z, p.y + 0.5) > 1.8;
+  }
+  if (e.code === "ShiftLeft" || e.code === "ShiftRight") dash();
+  if (e.code === "KeyC") crouch();
+  if (e.code === "KeyJ" || e.code === "KeyQ") trick("spin");
+  if (e.code === "KeyK" || e.code === "KeyE") trick("flip");
+  if (e.code === "KeyR") respawn(true);
+});
+addEventListener("keyup", (e) => {
+  keys[e.code] = false;
+  if (e.code === "KeyF" && p) p.grabArmed = true; // let go of F: the next press can grab again
+  // variable jump height: letting go of Space on the way up cuts the jump short (tap = hop, hold = full jump)
+  if (e.code === "Space" && state === "play" && p.cutOK && p.vy > 4 && !p.grounded) { p.vy = 4 + (p.vy - 4) * 0.45; p.cutOK = false; }
+});
+// Mouse look: captures the mouse when the browser allows it; otherwise (or until then) hold a button and drag to look.
+let drag = null, lockFailed = false;
+const tryLock = () => { if (lockFailed) return; try { const r = cv.requestPointerLock(); if (r && r.catch) r.catch(() => { lockFailed = true; updateLockHint(); }); } catch { lockFailed = true; updateLockHint(); } };
+function updateLockHint() {
+  $("lockHint").style.display = locked() ? "none" : "";
+  $("lockHint").innerHTML = lockFailed ? "DRAG MOUSE TO LOOK &middot; " : "CLICK TO CAPTURE MOUSE (OR DRAG TO LOOK) &middot; ";
+}
+cv.addEventListener("mousedown", (e) => {
+  initAudio();
+  if (state !== "play") return;
+  if (locked()) { if (e.button === 0 || e.button === 2) mouseHeld[e.button] = true; trick(e.button === 2 ? "flip" : "spin"); return; }
+  drag = { x: e.clientX, y: e.clientY, moved: 0 };
+});
+addEventListener("mouseup", (e) => {
+  if (e.button === 0 || e.button === 2) mouseHeld[e.button] = false;
+  if (drag && drag.moved < 6 && state === "play" && !locked()) tryLock(); // a plain click (no drag) asks to capture the mouse
+  drag = null;
+});
+addEventListener("mousemove", (e) => {
+  let dx, dy;
+  if (locked()) { dx = e.movementX; dy = e.movementY; }
+  else if (drag) { dx = e.clientX - drag.x; dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY; drag.moved += Math.abs(dx) + Math.abs(dy); }
+  else return;
+  camYaw -= dx * 0.0024 * SET.sens; camPitch = clamp(camPitch + dy * 0.0022 * SET.sens, -0.25, 1.15); lastMouse = clock;
+});
+let wasLocked = false;
+document.addEventListener("pointerlockchange", () => {
+  updateLockHint();
+  if (wasLocked && !locked() && state === "play") pauseGame(); // Esc while the mouse is captured: the browser eats the key, so pause here
+  wasLocked = locked();
+});
+document.addEventListener("pointerlockerror", () => { lockFailed = true; updateLockHint(); });
+addEventListener("contextmenu", (e) => e.preventDefault());
+addEventListener("blur", () => { for (const k in keys) keys[k] = false; });
+$("startBtn").onclick = () => startPlay();
+// ---- settings: sensitivity + volume, saved on this device ----
+const SET = { sens: 1, vol: 0.8, mus: 0.8 };
+try { Object.assign(SET, JSON.parse(localStorage.getItem("flowrunSettings") || "{}")); } catch {}
+function applySettings() {
+  $("sensV").textContent = SET.sens.toFixed(2) + "x"; $("volV").textContent = Math.round(SET.vol * 100) + "%"; $("musV").textContent = Math.round(SET.mus * 100) + "%";
+  if (actx) { master.gain.value = 0.9 * SET.vol; musicBus.gain.value = SET.mus; }
+  try { localStorage.setItem("flowrunSettings", JSON.stringify(SET)); } catch {}
+}
+for (const [id, key] of [["sens", "sens"], ["vol", "vol"], ["mus", "mus"]]) { const el = $(id); el.value = SET[key]; el.oninput = () => { SET[key] = +el.value; applySettings(); }; }
+applySettings();
+$("menuSlot").appendChild($("settings"));
+$("resumeBtn").onclick = () => resume();
+$("resetBtn").onclick = () => { resume(); respawn(true); };
+$("quitBtn").onclick = () => toMenu();
+function pauseGame() {
+  state = "pause"; for (const k in keys) keys[k] = false; drag = null;
+  if (locked()) document.exitPointerLock();
+  $("pauseSlot").appendChild($("settings")); $("pause").classList.add("show");
+}
+function resume() { $("pause").classList.remove("show"); state = "play"; tryLock(); }
+
+function pop(text, cls = "") {
+  const el = document.createElement("div"); el.className = "pop " + cls; el.textContent = text;
+  $("pops").appendChild(el); setTimeout(() => el.remove(), 1000);
+  while ($("pops").children.length > 3) $("pops").firstChild.remove();
+}
+function flow(n, label, cls) { p.combo += n; p.comboT = 3.2; if (label) pop(label, cls); }
+// movement input, relative to where the camera looks
+function wishDir() {
+  const f = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0), s = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
+  if (!f && !s) return null;
+  const x = -Math.sin(camYaw) * f + Math.cos(camYaw) * s, z = -Math.cos(camYaw) * f - Math.sin(camYaw) * s, l = Math.hypot(x, z);
+  return { x: x / l, z: z / l };
+}
+const fwd = () => ({ x: -Math.sin(p.facing), z: -Math.cos(p.facing) });
+// speed boosts have ceilings: cheap, spammable moves (dash, slide) can only take you so far;
+// the big speeds come from skill and terrain (slopes, slams, tricks, rolls off big drops, swings)
+function addSpeed(n, ceil = MAXS) {
+  const h = Math.hypot(p.vx, p.vz);
+  if (h < 0.5) { const f = fwd(); p.vx = f.x * n; p.vz = f.z * n; return; }
+  if (h >= ceil) return;
+  const k = Math.min(ceil, h + n) / h; p.vx *= k; p.vz *= k;
+}
+function accelTo(tx, tz, rate, dt) { const k = Math.min(1, dt * rate); p.vx += (tx - p.vx) * k; p.vz += (tz - p.vz) * k; }
+const DASH_KEEP = 17; // a dash bursts fast, but afterwards you only keep a little of it, and nothing above this
+function endDash() {
+  if (p.dashKeep > 0) { const h = Math.hypot(p.vx, p.vz); if (h > p.dashKeep) { const k = p.dashKeep / h; p.vx *= k; p.vz *= k; } }
+  p.dashT = 0; p.dashKeep = 0;
+}
+function dash() {
+  if (p.swing && p.dashCD <= 0 && p.stumbleT <= 0) { releaseSwing(false); p.airDash = true; } // dash cancels a swing
+  if (p.trick && p.dashCD <= 0 && (p.grounded || p.airDash)) { p.trick = null; p.trickNext = null; p.wind = 0; } // and a half-done trick, cleanly
+  if (p.swing || p.dashCD > 0 || p.stumbleT > 0 || !(p.grounded || p.airDash)) { p.dashBuf = 0.2; return; } // remembered for a moment
+  p.dashBuf = 0;
+  const pre = p.dashT > 0 ? p.dashKeep : p.hs;
+  const d = wishDir() || fwd(), sp = Math.min(MAXS, Math.max(pre, RUN) + 9);
+  p.vx = d.x * sp; p.vz = d.z * sp;
+  p.dashKeep = Math.max(pre, Math.min(pre + 3, DASH_KEEP)); // the speed you come out of the dash with
+  p.dashT = 0.18; p.dashGround = p.grounded; p.dashCD = 0.5; p.fovKick = 1; runner.sqV -= 3;
+  if (!p.grounded) { p.airDash = false; p.vy = Math.max(p.vy, 0); }
+  sfx.dash();
+}
+// tail grapple: hold F and Wick's tail grabs the nearest surface (any block, wall, pillar, post, ledge or ring) and acts as a
+// rope. Real pendulum physics: gravity pulls you down, the rope only pulls when it's taut, and your momentum is redirected
+// round the grab point instead of lost. Grab above you = a swing; grab a wall to your left = it hooks you round to the left.
+// The rope reels in a little, which is what whips you round. Holding a direction pumps the swing. Let go (or jump) to fling.
+const ROPE_MAX = 7.5, _ro = new THREE.Vector3();
+function findGrab() {
+  const ox = p.x, oy = p.y + 1.0, oz = p.z, hs = Math.hypot(p.vx, p.vz);
+  const f = hs > 2 ? { x: p.vx / hs, z: p.vz / hs } : (wishDir() || fwd());
+  let best = null, bs = 1e9;
+  const consider = (x, y, z, bonus, ring) => {
+    const dx = x - ox, dy = y - oy, dz = z - oz, d = Math.hypot(dx, dy, dz);
+    if (d > ROPE_MAX || d < 0.25 || y < p.y + 0.45) return; // the floor you're standing on is no use
+    if (!ring && dy < 2.2) return;                               // blocks: only something well above your head is worth swinging from
+    const ahead = (dx * f.x + dz * f.z) / d;
+    if (hs > 4 && ahead < -0.15) return;                        // never grab behind you when you're moving
+    const s = d - ahead * 2.5 - Math.min(Math.max(0, dy), 4) * 0.7 - bonus; // ahead of you and above are best
+    if (s < bs) { bs = s; best = { x, y, z, ring }; }
+  };
+  for (const h of hooks) consider(h.x, h.y, h.z, 2.5, h);
+  // on a block, the tail reaches for the spot nearest a point up and ahead of you (Spider-Man style, but low):
+  // a wall beside you gets grabbed ahead and above, not straight to the side
+  const ax = ox + f.x * 4, ay = oy + 4, az = oz + f.z * 4;
+  for (const b of boxes) consider(clamp(ax, b.x0, b.x1), clamp(ay, b.y0, b.y1), clamp(az, b.z0, b.z1), 0, null);
+  return best;
+}
+// height of the highest surface under a point (or far below if it's over the void): the swing's low point clears it
+function groundUnder(x, z, below) {
+  let g = -50;
+  for (const b of boxes) if (x > b.x0 - 0.3 && x < b.x1 + 0.3 && z > b.z0 - 0.3 && z < b.z1 + 0.3 && b.y1 < below - 0.5) g = Math.max(g, b.y1);
+  for (const r of ramps) if (x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1) g = Math.max(g, rampH(r, x, z));
+  return g;
+}
+function tryHook() {
+  if (p.swing || p.swingCD > 0 || p.stumbleT > 0 || p.grabArmed === false) return;
+  // one swing per trip through the air: land, touch a wall, land a trick or fly through a hoop to earn the next one
+  if (p.swingCharge === false) { p.grabArmed = false; pop("NO SWING: LAND OR TRICK", "bad"); sfx.vault(); return; }
+  const g = findGrab(); if (!g) return;
+  p.swingCharge = false;
+  endDash();
+  // Tarzan swing: when the tail grabs a wall or pillar, you swing from a point straight above your path, ahead of you,
+  // at the height it grabbed (the tail still visibly holds the real spot). So a wall beside you never pulls you into it:
+  // you swoop down, forward under the swing point and back up the far side. Rings are real swing points already.
+  const vis = { x: g.x, y: g.y, z: g.z }; let anc = vis;
+  if (!g.ring) {
+    const hs0 = Math.hypot(p.vx, p.vz), f = hs0 > 2 ? { x: p.vx / hs0, z: p.vz / hs0 } : (wishDir() || fwd());
+    const ahead = clamp((g.x - p.x) * f.x + (g.z - p.z) * f.z, 2.5, 5);
+    anc = { x: p.x + f.x * ahead, y: g.y, z: p.z + f.z * ahead };
+  }
+  const dx = anc.x - p.x, dy = anc.y - (p.y + 1.0), dz = anc.z - p.z, d = Math.hypot(dx, dy, dz);
+  // working length = just over the closest you'll pass to the grab point on your current path, so the tail goes taut
+  // right as you pass it and curves you round (gently: the turn rate is capped in swingStep)
+  const sp3 = Math.hypot(p.vx, p.vy, p.vz) || 1, along = (dx * p.vx + dy * p.vy + dz * p.vz) / sp3;
+  const perp = Math.sqrt(Math.max(0, d * d - Math.max(0, along) ** 2));
+  const hsIn = Math.hypot(p.vx, p.vz);
+  p.swing = { h: anc, g: vis, ring: g.ring, L: clamp(d + 0.35, 1.6, ROPE_MAX), // a little slack: the tail gives, then pulls taut
+    Lmin: clamp(Math.min(d + 0.5, dy + 1.2, anc.y - 1.45 - Math.max(groundUnder(anc.x, anc.z, anc.y), safe.y)), 1.8, ROPE_MAX), // low point clears the ground under it AND the level you took off from (so you don't clip the far edge of a gap)
+    t: 0, in: Math.max(hsIn, 10), y0: p.y, give: 1 };
+  // (no velocity change on the grab itself: your momentum carries on untouched and the tail eases in over the next moment,
+  // so there's no jolt; the arc then keeps that speed and just redirects it)
+  p.grabArmed = false; // one grab per press of F: it won't jump to other things until you let go and press again
+  p.slideT = 0; p.trick = null; p.trickNext = null; p.slam = false; p.gliding = false; p.airDash = true; p.glide = GLIDE_MAX; p.lastWall = null;
+  if (g.ring) g.ring.flash = 1;
+  runner.sqV -= 4; sfx.wall();
+}
+function swingStep(dt) {
+  const s = p.swing, a = s.h; s.t += dt;
+  p.vy -= G * 1.15 * dt;                                        // gravity is what makes it a swing (a touch extra: a snappier swoop)
+  s.give = Math.max(0, s.give - dt * 4);
+  // steering: you can bend your path while you swing (turns your velocity, no speed lost), so you're in control, not on rails
+  const w = wishDir();
+  if (w) {
+    const h = Math.hypot(p.vx, p.vz);
+    if (h > 1) {
+      const cur = Math.atan2(p.vx, p.vz); let da = Math.atan2(w.x, w.z) - cur; da = Math.atan2(Math.sin(da), Math.cos(da));
+      if (Math.cos(da) > -0.5) { const na = cur + clamp(da, -1.5 * dt, 1.5 * dt); p.vx = Math.sin(na) * h; p.vz = Math.cos(na) * h; }
+    } else { p.vx += w.x * 6 * dt; p.vz += w.z * 6 * dt; }
+  }
+  const rx = p.x - a.x, ry = p.y + 1.0 - a.y, rz = p.z - a.z, d = Math.hypot(rx, ry, rz);
+  // Tarzan swing: the tail holds you on an arc round the swing point from the moment it grabs (like a vine), so you
+  // swoop down under it and carry up the far side. Its length eases to one whose low point just clears the ground.
+  if (s.t < 0.45 && !s.up) s.L += clamp(s.Lmin - s.L, -11 * dt, 3 * dt); // the tail settles its length right after the grab, then stays put (no reeling you in)
+  if (d > 0.01) {
+    const nx = rx / d, ny = ry / d, nz = rz / d, vr = p.vx * nx + p.vy * ny + p.vz * nz;
+    const vrT = clamp(-(d - s.L) * (2 + 4 * (1 - s.give)), -4, 4); // drift back onto the arc gently (extra soft right after the grab)
+    const sp = Math.hypot(p.vx, p.vy, p.vz);
+    // speed is kept, only redirected round the arc, and never faster than ~195 deg/s so it eases you round
+    // (fast enough to follow the arc at the bottom of a quick swing, so you never fly off the end of it)
+    const tr = Math.tan(Math.max(3.4, 1.2 * sp / s.L) * dt) * sp + 0.2;
+    if (d > s.L * 1.25 && vr > 0) { p.vx -= nx * vr; p.vy -= ny * vr; p.vz -= nz * vr; } // badly overstretched: just stop going outward
+    else {
+      const cut = clamp(vr - vrT, -tr, tr);
+      p.vx -= nx * cut; p.vy -= ny * cut; p.vz -= nz * cut;
+      const sp2 = Math.hypot(p.vx, p.vy, p.vz); if (sp2 > 0.01 && sp > 0.5) { const k = sp / sp2; p.vx *= k; p.vy *= k; p.vz *= k; }
+    }
+  }
+  { // pumping: hold forward on the way down and you add speed, like kicking on a real swing
+    const sp = Math.hypot(p.vx, p.vy, p.vz);
+    if (sp > 0.5 && p.vy < 0 && keys.KeyW) { const k = (sp + 5 * dt) / sp; p.vx *= k; p.vy *= k; p.vz *= k; }
+    // no stalls: on the way DOWN and across the bottom you keep enough forward speed to carry through (never on the way up,
+    // where it would lift you like an elevator)
+    const h = Math.hypot(p.vx, p.vz);
+    if (p.vy <= 0.5 && h > 0.1 && h < 7 && p.y + 1.0 < a.y - 0.3) { const k = 7 / h; p.vx *= k; p.vz *= k; }
+  }
+  { // a swing can add speed (pumping, gravity on the way down), up to a sensible ceiling
+    const h = Math.hypot(p.vx, p.vz), cap = Math.max(s.in, Math.min(26, s.in + 6));
+    if (h > cap) { p.vx *= cap / h; p.vz *= cap / h; }
+  }
+  if (p.y + 1.0 > a.y + 0.5 && p.vy > 0) p.vy *= Math.exp(-dt * 8); // never above the swing point itself
+  p.vy = clamp(p.vy, -30, 30);
+  if (p.vy < -0.5) s.down = true;
+  if (s.down && !s.up && p.vy > 0.5) { s.up = true; sfx.whoosh(); p.fovKick = Math.max(p.fovKick, 0.9); } // bottom of the arc: fastest point
+  const lowY = a.y - s.L; s.rise = ((p.y + 1.0) - lowY) / s.L;          // 0 at the bottom of the arc, ~0.3 at 45 degrees up
+  // YOU choose when to let go (release F, or jump). Early = long and flat, late = high. Hang on to the top and it lets go
+  // there for you, with a moment of float before you drop.
+  // (it also lets go once the upswing has turned you mostly upward: past that you'd just rise straight up and lose your heading)
+  if (s.up && s.rise > 0.12 && (p.vy < 0.6 || Math.hypot(p.vx, p.vz) < p.vy * 0.8)) { releaseSwing(false, true); return; }
+  if (s.t > 3 || d > s.L * 1.6) { releaseSwing(false); return; } // safety: never hang on forever or drag along
+  if (!keys.KeyF) {
+    // a quick tap of F (let go almost at once) is a tail zip: the tail yanks you toward what it grabbed, with a kick
+    if (s.t < 0.2) {
+      const gx = s.g.x - p.x, gy = s.g.y - (p.y + 1), gz = s.g.z - p.z, gl = Math.hypot(gx, gy, gz) || 1;
+      const sp = Math.min(Math.max(Math.hypot(p.vx, p.vy, p.vz), 12) + 5, 24);
+      releaseSwing(false);
+      p.vx = gx / gl * sp; p.vz = gz / gl * sp; p.vy = clamp(gy / gl * sp, 0, 11) + 4;
+      p.flingT = 0.3; p.airBoostT = 0.4; p.fovKick = Math.max(p.fovKick, 1); runner.sqV -= 5;
+      flow(1, "TAIL ZIP", "gold"); sfx.dash();
+    } else releaseSwing(false);
+  }
+}
+function releaseSwing(jumped, auto) {
+  const s = p.swing; if (!s) return;
+  p.swing = null; p.swingCD = 0.12; p.swingEndT = clock;
+  // the release sweet spot: let go on the way up, about 25 to 60 degrees past the bottom
+  const perfect = !auto && s.up && s.rise > 0.08 && s.rise < 0.5;
+  if (jumped) p.vy = Math.max(p.vy, 0) + JUMP * 0.7;
+  else p.vy = Math.min(p.vy, 14);
+  p.cutOK = false; p.airDash = true; // a dash is ready the moment you let go
+  if (auto) p.floatT = 0.2; // floated off the top: a short hang before you fall
+  if (perfect) {
+    addSpeed(4, 26); p.vy += 2.5; flow(2, "PERFECT RELEASE", "gold"); sfx.ring(); p.fovKick = Math.max(p.fovKick, 1.2); runner.sqV -= 6;
+  } else if (s.t > 0.35) { addSpeed(1, 24); flow(1, "SWING", "gold"); sfx.jump(); p.fovKick = Math.max(p.fovKick, 0.6); runner.sqV -= 4; }
+  p.flingT = 0.35; // stretch-out pose
+}
+function crouch() {
+  // C on a swing: let go and dive, keeping your speed, straight down into a slam slide (Deadlock-style crouch dismount)
+  // (also counts for a moment after the swing let go by itself, since most swings are over in about half a second)
+  if (p.swing || (!p.grounded && !p.slam && clock - (p.swingEndT ?? -9) < 0.45)) { releaseSwing(false); p.slam = true; endDash(); p.vy = Math.min(p.vy, -16); addSpeed(2, 26); pop("SWING DIVE", "gold"); p.lastC = clock; p.gliding = false; return; }
+  if (p.grounded) {
+    if (p.slideT <= 0 && p.rollT <= 0 && clock - p.landT < 0.12 && p.landImpact > 10 && p.hs > 3) { roll(p.landImpact); return; } // late roll: up to 0.12 s after landing
+    if (p.slideT <= 0 && p.hs > 4) {
+      const fromDash = p.dashT > 0; if (fromDash) endDash();
+      p.slideT = 0.8; addSpeed(1.5, 19); sfx.slide(); runner.sqV += 4;
+      if (fromDash) { addSpeed(2, 19); flow(1, "DASH SLIDE"); }
+    }
+    return;
+  }
+  if (clock - p.lastC < 0.3 && !p.slam) { p.slam = true; endDash(); p.vy = -42; p.gliding = false; p.trick = null; p.trickNext = null; p.wind = 0; p.wallRun = null; pop("SLAM", "gold"); }
+  else p.slideBuf = 0.3;
+  p.lastC = clock;
+}
+const TRICK_DUR = { spin: 0.42, flip: 0.55 };
+// let go of a wound-up corkscrew or flip: a burst of speed and a ring of embers, bigger the longer you wound it
+function trickBurst(type) {
+  const w = Math.min((p.wind || 0) * 1.5, 2.2); p.wind = 0;
+  if (w < 0.4) return;
+  addSpeed(0.8 + w * 1.2, 26); p.fovKick = Math.max(p.fovKick, 0.5 + w * 0.25); runner.sqV -= 3 + w * 2;
+  shock.visible = true; shock.position.set(p.x, p.y + 0.9, p.z); shock.scale.setScalar(0.6); shock.userData.t = 0;
+  const name = type === "spin" ? "CORKSCREW" : "FLIP";
+  pop(w > 1.6 ? "MAX " + name : name + " BURST", "gold"); sfx.dash();
+}
+function trick(type) {
+  if (p.swing || p.grounded || p.airT < 0.08 || p.stumbleT > 0) return;
+  if (type === "spin" && !(p.trick && p.trick.type === "spin")) p.corkDir = p.turnRate < -0.3 ? -1 : 1; // roll the way you're turning
+  if (!p.trick) p.trick = { type, t: 0, dur: TRICK_DUR[type] }; else if (!p.trickNext) p.trickNext = type;
+}
+// tricks are hold-to-keep-going: while a trick key (or mouse button) is held, Wick keeps spinning / flipping
+const mouseHeld = { 0: false, 2: false };
+const trickHeld = (type) => type === "spin" ? !!(keys.KeyJ || keys.KeyQ || mouseHeld[0]) : !!(keys.KeyK || keys.KeyE || mouseHeld[2]);
+function overlaps(x, y, z, h) {
+  for (const b of boxes) if (x + HW > b.x0 && x - HW < b.x1 && y + h > b.y0 && y < b.y1 && z + HW > b.z0 && z - HW < b.z1) return b;
+  return null;
+}
+// landing roll: a forward roll that turns the fall into speed (bigger drop = bigger boost)
+function roll(impact) {
+  p.slideT = 0.8; p.rollT = 0.42; p.slideBuf = 0; addSpeed(2.5 + clamp((impact - 12) * 0.25, 0, 5), 26); flow(impact > 18 ? 2 : 1, impact > 18 ? "BIG ROLL" : "ROLL"); sfx.slide(); runner.sqV += 3;
+}
+// fromTrick: a trick only refunds the swing ONCE per jump (else swing, flip, swing, flip... forever); landing or a wall resets that
+function refillSwing(fromTrick) {
+  if (!fromTrick) p.trickRefund = true;
+  if (p.swingCharge !== false || p.swing) return;
+  if (fromTrick) { if (p.trickRefund === false) return; p.trickRefund = false; }
+  p.swingCharge = true; p.tipFlash = 1;
+  if (!p.grounded) { pop("SWING READY", "gold"); sfx.vault(); }
+}
+function onLand(impact = 0) {
+  refillSwing();
+  p.landT = clock; p.landImpact = impact; p.wind = 0;
+  camDipV -= clamp((impact - 6) * 0.22, 0, 5); // the camera dips with the impact
+  const wasSlam = p.slam;
+  runner.sqV += clamp(impact * 0.5, 2, 14);
+  p.slam = false; p.airDash = true; p.lastWall = null; p.lastRunWall = null; p.wallRun = null; p.glide = GLIDE_MAX;
+  if (p.trick) {
+    const k = p.trick.t / p.trick.dur;
+    if (k >= 0.75) { p.tricks.push(p.trick.type); p.trick = null; p.trickNext = null; } // nearly round: counts as a clean landing
+    else if (k < 0.25) { p.trick = null; p.trickNext = null; }                          // barely started: you just land
+    else {                                                                              // sideways / upside down: wipeout
+      p.trick = null; p.trickNext = null; p.tricks = [];
+      p.stumbleT = 0.6; p.vx *= 0.4; p.vz *= 0.4; p.combo = 0; p.comboT = 0;
+      pop("WIPEOUT", "bad"); sfx.wipe(); return;
+    }
+  }
+  if (p.tricks.length) {
+    const n = p.tricks.length, ns = p.tricks.filter((t) => t === "spin").length, nf = n - ns;
+    addSpeed(2.5 * Math.min(n, 4), 28); // more rotations = more flow; the speed reward stops growing after 4
+    const label = [ns && (ns > 1 ? `${ns}x CORKSCREW` : "CORKSCREW"), nf && (nf > 1 ? `${nf}x FLIP` : "FLIP")].filter(Boolean).join(" + ");
+    flow(n * 2, label, "gold");
+    sfx.trick(Math.min(n, 4)); p.tricks = [];
+  }
+  if (wasSlam) {
+    p.slideT = 0.9; addSpeed(7); flow(1, "SLAM SLIDE");
+    shock.visible = true; shock.position.set(p.x, p.y + 0.05, p.z); shock.scale.setScalar(1); shock.userData.t = 0;
+    sfx.slam(); camShake = 0.45;
+  } else if ((p.slideBuf > 0 || keys.KeyC) && p.hs > 3) {
+    // crouch pressed just before, or held through, the landing: a big drop rolls; anything else lands straight into a
+    // slide that keeps all your speed (slide-hop: jump right out of it for a bonus)
+    if (impact > 16) roll(impact);
+    else { p.slideT = 0.8; p.slideBuf = 0; p.slideLandT = clock; addSpeed(1, 22); sfx.slide(); runner.sqV += 3; }
+  }
+  else {
+    sfx.land();
+    // landings match your speed: a hard, fast landing skids (legs braced, leaning back) and carries straight on into the run
+    if (impact > 13 && p.hs > 6) { p.skidT = 0.28; hiss(0.25, 0.05, 600); }
+    camShake = Math.max(camShake, clamp((impact - 14) * 0.02, 0, 0.25));
+  }
+}
+function moveAxis(ax, d) {
+  if (!d) return;
+  p[ax] += d;
+  if (ramps.length && rampBlocks(p.x, p.z, p.y)) { p[ax] -= d; if (ax === "x") p.vx = 0; else p.vz = 0; return; } // ramp sides are walls
+  const b = overlaps(p.x, p.y + 0.02, p.z, p.h);
+  if (!b) return;
+  const step = b.y1 - p.y;
+  if (step <= 1.15 && step > 0 && !overlaps(p.x, b.y1 + 0.01, p.z, p.h)) {       // low obstacle: vault (or step) over it
+    p.y = b.y1 + 0.01;
+    if (step > 0.45 && p.hs > 3) { p.vy = Math.max(p.vy, 5); p.cutOK = false; flow(1, "VAULT"); sfx.vault(); }
+    return;
+  }
+  // ledge mantle: came up a little short in the air? pull yourself up onto it and keep your speed
+  if (!p.grounded && step > 1.15 && step <= 2.3 && p.vy > -14 && p.slideT <= 0 && !overlaps(p.x, b.y1 + 0.01, p.z, p.h)) {
+    p.y = b.y1 + 0.01; p.vy = Math.max(p.vy, 3); p.cutOK = false; p.mantleT = 0.26; p.airDash = true; p.lastWall = null;
+    flow(1, "MANTLE"); sfx.vault(); return;
+  }
+  p.bonk = true; // hit the side of something
+  if (ax === "x") { p.x = d > 0 ? b.x0 - HW - 0.001 : b.x1 + HW + 0.001; p.vx = 0; }
+  else { p.z = d > 0 ? b.z0 - HW - 0.001 : b.z1 + HW + 0.001; p.vz = 0; }
+}
+function respawn(manual) {
+  const s = manual ? SPAWN : safe;
+  pop(manual ? "RESET" : "RESPAWN", "bad");
+  Object.assign(p, { x: s.x, y: s.y + 0.01, z: s.z, vx: 0, vy: 0, vz: 0, trick: null, trickNext: null, tricks: [], slam: false, slideT: 0, dashT: 0, dashKeep: 0, swing: null, stumbleT: 0, rollT: 0, mantleT: 0, visOff: 0, wallRun: null });
+  if (manual) { p.combo = 0; camYaw = 0; }
+}
+function update(dt) {
+  clock += dt;
+  if (state !== "play") return;
+  p.jumpBuf -= dt; p.slideBuf -= dt; p.dashCD -= dt; p.coyote -= dt; p.wallT -= dt; p.stumbleT -= dt; p.fovKick = Math.max(0, p.fovKick - dt * 3); p.floatT = (p.floatT || 0) - dt; p.flingT = (p.flingT || 0) - dt; p.skidT = (p.skidT || 0) - dt; p.takeoffT = (p.takeoffT || 0) - dt; p.airBoostT = (p.airBoostT || 0) - dt;
+  p.dashBuf = (p.dashBuf || 0) - dt; if (p.dashBuf > 0 && !p.swing && p.dashCD <= 0 && (p.grounded || p.airDash)) { p.dashBuf = 0; dash(); } // dash pressed a moment too early still fires
+  p.comboT -= dt; p.rollT -= dt; p.mantleT -= dt;
+  if (p.comboT <= 0 && p.combo > 0) { p.combo = Math.floor(p.combo / 2); p.comboT = 1.2; }
+  camYaw += ((keys.ArrowLeft ? 1 : 0) - (keys.ArrowRight ? 1 : 0)) * 2.4 * dt;
+
+  // horizontal movement: momentum on the ground, keep your speed in the air, slides glide
+  const w = p.stumbleT > 0 ? null : wishDir(), top = RUN + Math.min(p.combo, 20) * 0.45;
+  // slopes: gravity pulls you along the surface. Sliding takes all of it (downhill = free speed), running takes some.
+  if (p.onRamp && p.grounded) {
+    const g = p.onRamp, gl = Math.hypot(g.gx, g.gz);
+    if (gl > 0.01) {
+      const a = G * gl / Math.sqrt(1 + gl * gl), dx = -g.gx / gl, dz = -g.gz / gl, along = p.vx * dx + p.vz * dz, k = p.slideT > 0 ? 1.15 : w ? 0.35 : 0; // standing still on a slope: you don't creep
+      p.vx += dx * a * k * dt; p.vz += dz * a * k * dt;
+      if (p.slideT > 0 && along > 3) p.slideT = Math.max(p.slideT, 0.3); // slope slide: keeps going as long as you're heading downhill
+    }
+  }
+  p.swingCD -= dt;
+  if (keys.KeyF && !p.swing) tryHook();
+  let hs = Math.hypot(p.vx, p.vz);
+  if (p.swing) swingStep(dt);
+  else if (p.stumbleT > 0) { const k = Math.exp(-dt * 6); p.vx *= k; p.vz *= k; }
+  else if (p.dashT > 0) { p.dashT -= dt; if (p.dashT <= 0) endDash(); }
+  else if (p.slideT > 0 && p.grounded) { const k = Math.exp(-dt * 0.35); p.vx *= k; p.vz *= k; if (w) accelTo(w.x * hs, w.z * hs, 1.6, dt); }
+  else if (p.grounded) {
+    if (w) {
+      // reversing at speed: a quick skid-pivot (brace, dig in, push off the other way) instead of a slow wide turn
+      const dot = hs > 0.5 ? (w.x * p.vx + w.z * p.vz) / hs : 1;
+      if (dot < -0.4 && hs > 6 && p.skidT <= 0) { p.skidT = 0.22; hiss(0.2, 0.04, 700); }
+      const tgt = Math.max(top, hs * Math.exp(-dt * 0.6));
+      accelTo(w.x * tgt, w.z * tgt, hs < 4 ? 17 : dot < 0 ? 11 : 7.5, dt); // snappy start; extra speed bleeds off slowly
+    }
+    else { const k = Math.exp(-dt * 9); p.vx *= k; p.vz *= k; } // let go: stop quickly
+  } else if (w) {
+    // air control: steer by turning your velocity (no speed lost in the turn), build up to cruising speed, pull back to brake gently
+    // for a moment after letting go of a swing you steer much harder, so you can aim your fling (no speed lost turning)
+    // (same after a dash-jump, slide jump or slide-hop: big moves get a moment of extra steering)
+    const turn = (p.gliding ? 4.2 : 3.2) * (clock - (p.swingEndT ?? -9) < 0.7 || p.airBoostT > 0 ? 1.8 : 1) * dt;
+    if (hs > 1) {
+      const cur = Math.atan2(p.vx, p.vz), want = Math.atan2(w.x, w.z);
+      let da = want - cur; da = Math.atan2(Math.sin(da), Math.cos(da));
+      const dot = Math.cos(da);
+      if (dot < -0.5) { const k = Math.exp(-dt * 1.6); p.vx *= k; p.vz *= k; } // holding back: air brake
+      else { const a = cur + clamp(da, -turn, turn); p.vx = Math.sin(a) * hs; p.vz = Math.cos(a) * hs; }
+    }
+    const cruise = top * 0.85, h2 = Math.hypot(p.vx, p.vz);
+    if (h2 < cruise) { const add = Math.min(cruise - h2, (p.gliding ? 9 : 7) * dt); p.vx += w.x * add; p.vz += w.z * add; }
+  }
+  hs = Math.hypot(p.vx, p.vz);
+  if (hs > MAXS) { p.vx *= MAXS / hs; p.vz *= MAXS / hs; }
+
+  // glide: hold Space while falling, wings out
+  if (!keys.Space) p.glideArmed = false;
+  p.gliding = keys.Space && p.glideArmed && !p.swing && !p.grounded && p.vy < 1 && p.glide > 0 && !p.trick && !p.slam && p.wallT <= 0 && p.dashT <= 0;
+  if (p.swing) { /* swingStep sets vy */ }
+  else if (p.gliding) { p.glide -= dt; p.vy = Math.max(p.vy - G * 0.2 * dt, -2.4); }
+  else if (p.dashT <= 0 || p.dashGround) { const hang = (p.wallRun ? 0.28 : p.floatT > 0 ? 0.35 : 1) * (Math.abs(p.vy) < 3.5 ? 0.55 : 1), cut = p.vy > 0 && p.cutOK && !keys.Space && !p.slam ? 1.9 : 1; p.vy -= G * hang * cut * dt; }
+  else p.vy = 0;
+  if (p.wallT > 0 && !p.grounded && p.vy < 0 && !p.slam) p.vy = Math.max(p.vy, -3);
+
+  if (p.jumpBuf > 0 && p.stumbleT <= 0) {
+    if (p.swing) { p.jumpBuf = 0; releaseSwing(true); } // jump off the swing: higher fling
+    else if (p.grounded || p.coyote > 0) {
+      p.vy = JUMP + (p.onRamp ? Math.max(0, p.rampSV) : 0); // jumping off an uphill slope keeps its lift
+      // dash-jump (Deadlock-style): jump during a ground dash and you keep much more of the dash's speed, go further,
+      // keep your air dash, and get a moment of extra air control to aim it
+      const dashJump = p.dashT > 0 && p.dashGround;
+      if (dashJump) { p.dashKeep = Math.max(p.dashKeep, Math.min(Math.hypot(p.vx, p.vz), 21)); p.airBoostT = 0.6; flow(1, "DASH JUMP"); p.fovKick = Math.max(p.fovKick, 0.8); }
+      p.grounded = false; p.coyote = 0; p.jumpBuf = 0; endDash(); runner.sqV -= 9; p.cutOK = true;
+      p.takeoffT = 0.14; // push-off pose for the first moment of the jump (anticipation with zero input delay)
+      // slide jump: a long, low leap that keeps all your speed and adds a kick, so slide > jump > slide chains flow
+      if (p.slideT > 0 && p.rollT <= 0) {
+        const hop = clock - (p.slideLandT ?? -9) < 0.3; // slide-hop: landed into a slide and jumped straight back out
+        p.slideT = 0; p.vy *= 0.88; addSpeed(hop ? 4.5 : 3, hop ? 24 : 22); flow(hop ? 2 : 1, hop ? "SLIDE HOP" : "SLIDE JUMP"); p.fovKick = Math.max(p.fovKick, 0.6); p.airBoostT = 0.5;
+      }
+      else if (p.slideT > 0) { p.slideT = 0; addSpeed(1.5, 22); }
+      sfx.jump();
+    } else if (p.wallRun) {
+      // jump off a wall run: out from the wall and on along it, faster than you came in
+      const wr = p.wallRun, n = wr.n, tx = -n.z, tz = n.x, sp = Math.min(Math.abs(wr.sp) + 2.5, 26) * Math.sign(wr.sp);
+      p.vx = n.x * 7 + tx * sp; p.vz = n.z * 7 + tz * sp; p.vy = JUMP * 1.05;
+      p.wallRun = null; p.lastWall = wr.box; p.wallT = 0; p.jumpBuf = 0; p.airDash = true; p.glide = GLIDE_MAX; p.cutOK = true;
+      p.takeoffT = 0.14; p.airBoostT = 0.5; runner.sqV -= 7; p.fovKick = Math.max(p.fovKick, 0.8);
+      flow(1, "WALL RUN JUMP"); sfx.wall();
+    } else if (p.wallT > 0 && p.wallBox !== p.lastWall) {
+      // kick off the wall. Holding INTO the wall = a climbing kick straight up it (works off a single wall);
+      // anything else = push away from it. Either way you keep your speed along the wall.
+      endDash();
+      const n = p.wallN, tx = -n.z, tz = n.x, along = p.vx * tx + p.vz * tz, d = wishDir();
+      const into = d ? -(d.x * n.x + d.z * n.z) : 0;
+      if (into > 0.3) {
+        p.vx = n.x * 1.5 + tx * along * 0.9; p.vz = n.z * 1.5 + tz * along * 0.9;
+        p.vy = JUMP * 1.22;
+      } else {
+        p.vx = n.x * 9 + tx * along * 0.9 + (d ? d.x * 3 : 0); p.vz = n.z * 9 + tz * along * 0.9 + (d ? d.z * 3 : 0);
+        p.vy = JUMP * 0.95;
+      }
+      p.lastWall = p.wallBox; p.wallT = 0; p.jumpBuf = 0; p.airDash = true; p.slam = false; p.glide = GLIDE_MAX; p.dashT = 0;
+      runner.sqV -= 7; p.cutOK = true;
+      flow(1, "WALL JUMP"); sfx.wall();
+    }
+  }
+  if (!p.trick && !p.grounded) { if (trickHeld("spin")) trick("spin"); else if (trickHeld("flip")) trick("flip"); } // held from before take-off: starts once airborne
+  if (p.trick) {
+    // wind-up (corkscrew and flip): the longer you hold, the faster he whirls (up to ~3x)
+    if (trickHeld(p.trick.type)) p.wind = (p.wind || 0) + dt;
+    p.trick.t += dt * (1 + Math.min((p.wind || 0) * 1.5, 2.2));
+    if (p.trick.t >= p.trick.dur) {
+      p.tricks.push(p.trick.type); refillSwing(true); // a clean trick in the air earns your swing back
+      const other = p.trick.type === "spin" ? "flip" : "spin";
+      const next = p.trickNext || (trickHeld(p.trick.type) ? p.trick.type : trickHeld(other) ? other : null); // still holding: keep going
+      if (next !== p.trick.type) trickBurst(p.trick.type); // let go (or switched trick): release the wind-up
+      p.trick = next ? { type: next, t: 0, dur: TRICK_DUR[next] } : null;
+      p.trickNext = null;
+    }
+  }
+  if (p.slideT > 0) { p.slideT -= dt; if (p.slideT <= 0 && overlaps(p.x, p.y + 0.02, p.z, 1.8)) p.slideT = 0.05; }
+  p.h = p.slideT > 0 ? 0.9 : 1.8;
+
+  const wasGrounded = p.grounded;
+  p.grounded = false;
+  p.hs = Math.hypot(p.vx, p.vz);
+  const yPre = p.y;
+  p.bonk = false;
+  const hsPreMove = Math.hypot(p.vx, p.vz), preVx = p.vx, preVz = p.vz;
+  moveAxis("x", p.vx * dt); moveAxis("z", p.vz * dt);
+  if (p.swing && p.bonk) { // swung into a wall: the tail lets go and you glance off along the wall at (most of) your speed
+    releaseSwing(false);
+    const keep = Math.min(hsPreMove, MAXS) * 0.9;
+    if (p.vx === 0 && Math.abs(preVz) > 0.3) p.vz = Math.sign(preVz) * Math.max(Math.abs(p.vz), keep);
+    else if (p.vz === 0 && Math.abs(preVx) > 0.3) p.vx = Math.sign(preVx) * Math.max(Math.abs(p.vx), keep);
+  }
+  if (p.y - yPre > 0.12 && p.y - yPre < 2.5) p.visOff += p.y - yPre; // vaults / mantles / step-ups: physics snaps, the model eases up
+  const landVy = -p.vy;
+  p.y += p.vy * dt;
+  const b = overlaps(p.x, p.y, p.z, p.h);
+  if (b) { if (p.vy <= 0) { p.y = b.y1; p.grounded = true; } else p.y = b.y0 - p.h - 0.001; p.vy = 0; }
+  // slopes: stand on them, stick to them going downhill, and get launched off their top edge
+  const wasRamp = p.onRamp, wasSV = p.rampSV; p.onRamp = null;
+  if (ramps.length) {
+    const rg = rampAt(p.x, p.z, p.y);
+    if (rg && (!p.grounded || rg.h > p.y)) { // a slope surface above the flat ground you're on takes over
+      const sv = rg.gx * p.vx + rg.gz * p.vz; // how fast the surface rises/falls under you
+      const snap = wasGrounded && p.vy <= 0.5 ? 0.35 + Math.max(0, -sv) * dt * 1.5 : 0;
+      if (p.vy <= Math.max(sv, 0) + 0.5 && p.y <= rg.h + snap && p.y >= rg.h - 1.2) { // (a jump is the only way off)
+        if (wasGrounded && rg.h - p.y > 0.12) p.visOff += rg.h - p.y; // stepped up onto it: ease the model up
+        p.y = rg.h; p.vy = 0; p.grounded = true; p.onRamp = rg; p.rampSV = sv;
+      }
+    }
+  }
+  if (!p.grounded && wasRamp && wasSV > 0 && p.vy < wasSV) p.vy = wasSV; // ran off the top of a slope: keep its upward speed (kicker launch)
+  if (!p.grounded) {
+    for (const [dx, dz] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+      const wb = overlaps(p.x + dx * 0.15, p.y + 0.3, p.z + dz * 0.15, p.h - 0.4);
+      if (wb && wb.wall) { p.wallN = { x: -dx, z: -dz }; p.wallBox = wb; p.wallT = 0.2; refillSwing(); }
+    }
+    if (p.wallT > 0 && p.wallN) { const rx = Math.cos(p.facing), rz = -Math.sin(p.facing); p.wallSide = -(p.wallN.x * rx + p.wallN.z * rz) >= 0 ? 1 : -1; }
+    p.airT += dt;
+  } else { p.airT = 0; p.coyote = 0.15; } // coyote time: you can still jump for a moment after running off an edge
+  if (p.grounded && !wasGrounded) onLand(landVy);
+  // wall run: hit a wall at speed while holding a direction along it and you run along it for a moment, gravity mostly off,
+  // keeping all your speed. Jump off for a boost; let go, push away or press C to drop off. Once per wall per jump.
+  if (!p.wallRun && p.wallT > 0 && !p.grounded && !p.swing && !p.slam && p.stumbleT <= 0 && p.wallBox !== p.lastRunWall && p.vy > -9) {
+    const n = p.wallN, tx = -n.z, tz = n.x, along = p.vx * tx + p.vz * tz, d = wishDir();
+    if (Math.abs(along) > 7 && d && Math.abs(d.x * tx + d.z * tz) > 0.3 && d.x * n.x + d.z * n.z < 0.5) {
+      p.wallRun = { n: { ...n }, box: p.wallBox, t: 0, sp: Math.min(Math.abs(along) + 1, 24) * Math.sign(along) };
+      p.lastRunWall = p.wallBox; p.vy = Math.max(p.vy, 3.5); p.cutOK = false; p.airDash = true; p.trick = null; p.trickNext = null;
+      flow(1, "WALL RUN"); sfx.vault();
+    }
+  }
+  if (p.wallRun) {
+    const wr = p.wallRun, n = wr.n, tx = -n.z, tz = n.x, d = wishDir();
+    wr.t += dt;
+    const away = d ? d.x * n.x + d.z * n.z : 1;
+    if (p.grounded || p.swing || p.wallT <= 0 || wr.t > 1.3 || away > 0.6 || keys.KeyC || p.slam) p.wallRun = null;
+    else { p.vx = tx * wr.sp - n.x * 0.6; p.vz = tz * wr.sp - n.z * 0.6; } // keep running along it, lightly pressed in
+  }
+
+  // facing follows your movement
+  p.hs = Math.hypot(p.vx, p.vz);
+  if (p.hs > (p.swing ? 3 : 1.2)) {
+    let d = Math.atan2(-p.vx, -p.vz) - p.facing; d = Math.atan2(Math.sin(d), Math.cos(d));
+    const turn = d * (1 - Math.exp(-dt * (p.swing ? 7 : 12))); p.facing += turn; p.turnRate = turn / dt;
+  } else p.turnRate *= 0.9;
+
+  // updraft pads launch you up, sky hoops boost you forward
+  for (const r of rings) {
+    r.cd = Math.max(0, r.cd - dt);
+    if (r.cd > 0 || Math.hypot(p.x - r.x, p.y + 0.9 - r.y, p.z - r.z) > 2.0) continue;
+    r.cd = 1.2; r.flash = 1;
+    if (r.flat) p.vy = r.power; else { p.vy = Math.max(p.vy, 8); addSpeed(6); }
+    p.cutOK = false; p.glide = GLIDE_MAX; p.airDash = true; p.slam = false; p.lastWall = null; runner.sqV -= 8;
+    flow(2, r.flat ? "UPDRAFT" : "BOOST"); sfx.ring(); refillSwing();
+  }
+  if (p.grounded && p.slideT <= 0 && clock - p.safeT > 0.4) { safe = { x: p.x, y: p.y, z: p.z }; p.safeT = clock; }
+  if (p.y < -16) respawn(false);
+  p.visOff *= Math.exp(-dt * 13); if (p.visOff < 0.002) p.visOff = 0;
+}
+function poseCode() {
+  if (p.wallRun) return 0; // running along the wall: the normal run cycle, body tilted off the wall
+  if (p.swing) return 10; // riding the swing: legs trail on the way down, tuck at the bottom, swing up
+  if (p.flingT > 0 && !p.grounded && !p.trick) return 11; // flung off a swing: stretched out
+  if (p.stumbleT > 0) return 4;
+  if (p.trick && p.trick.type === "spin") return 1; // corkscrew: stretched out like a drill
+  if (p.trick || p.rollT > 0) return 5;
+  if (p.slideT > 0) return 2;
+  if (p.skidT > 0 && p.grounded) return 12;
+  if (p.dashT > 0) return 8;
+  if (!p.grounded && p.wallT > 0) return 3;
+  if (p.gliding) return 6;
+  // C pressed (or held) on the way down: in the last moment before touchdown he already turns sideways and drops the
+  // claw, easing into the slide so the landing flows straight into it (not too early: only the final ~0.25 s)
+  if (!p.grounded && !p.slam && !p.trick && p.vy < 0 && (p.slideBuf > 0 || keys.KeyC) && p.hs > 3) {
+    const hAG = p.y - groundUnder(p.x, p.z, p.y + 0.5);
+    if (hAG < 0.7 || hAG / Math.max(1, -p.vy) < 0.25) return 2;
+  }
+  if (!p.grounded && p.takeoffT > 0) return 13;               // pushing off: legs extend, arms swing up
+  if (!p.grounded && p.jumpBuf > 0 && p.vy < 0) return 14;     // jump pressed just before landing: coiled, ready to spring
+  if (!p.grounded) return 1;
+  if (p.hs < 1) return 7;
+  return 0;
+}
+function startPlay() {
+  initAudio(); resetPlayer(); state = "play";
+  $("menu").classList.remove("show"); $("hud").classList.add("show");
+  tryLock(); updateLockHint();
+}
+function toMenu() { state = "menu"; if (locked()) document.exitPointerLock(); $("pause").classList.remove("show"); $("menuSlot").appendChild($("settings")); $("hud").classList.remove("show"); $("menu").classList.add("show"); }
+
+// ================= Render =================
+let last = performance.now();
+const mtx = new THREE.Matrix4(), _vel = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0), _lashB = new THREE.Vector3(), _lashD = new THREE.Vector3();
+const lash = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1, 6), glow(0xffa040, 3)); lash.visible = false; lash.frustumCulled = false; scene.add(lash);
+function frame(now) {
+  tuneQuality(now - last);
+  const dt = Math.min(0.033, (now - last) / 1000); last = now;
+  update(dt); render(dt);
+  requestAnimationFrame(frame);
+}
+function render(dt) {
+  const t = clock, hs = p.hs;
+  // foot planting: when running, the stride cycle is matched to ground speed (planted foot sweeps back about as fast
+  // as the ground passes), so the feet don't skate. Elsewhere (glide sway etc.) the old slow clock is fine.
+  const phase0 = phase;
+  phase += ((p.grounded || p.wallRun) && state !== "menu" && hs > 1 ? hs / (0.64 * strideAmp(hs)) * 0.85 : hs * 0.6) * dt;
+  // footsteps: a soft tap each time a foot plants, so they quicken as you speed up
+  if (state === "play" && (p.grounded || p.wallRun) && hs > 2 && p.slideT <= 0 && Math.floor(phase0 / Math.PI) !== Math.floor(phase / Math.PI) && actx)
+    tone(95 + Math.random() * 25, 0.06, "sine", 0.05 + clamp(hs / RUN, 0, 1.5) * 0.02), hiss(0.04, 0.025, 1500 + hs * 40);
+  // spin = corkscrew: a barrel roll around the way he's travelling (the tail, scarf and cape spiral round him)
+  if (p.trick) { const k = Math.min(1, p.trick.t / p.trick.dur); if (p.trick.type === "spin") { p.cork = k * TAU * (p.corkDir || 1); p.flip = 0; p.spin = 0; } else { p.flip = -k * TAU; p.spin = 0; p.cork = 0; } }
+  else if (p.rollT > 0) { p.flip = -(1 - p.rollT / 0.42) * TAU; p.spin = 0; } // forward roll
+  else { // nothing rotating him: settle back upright by the shortest way round (fixes staying on his back after a cut-short flip / roll)
+    const up = (v) => { const r = v - Math.round(v / TAU) * TAU, n = r * Math.exp(-dt * 16); return Math.abs(n) < 0.002 ? 0 : n; };
+    p.flip = up(p.flip || 0); p.spin = up(p.spin || 0); p.cork = up(p.cork || 0);
+  }
+  runner.root.position.set(p.x, p.y - p.visOff, p.z);
+  runner.root.rotation.y = p.facing;
+  pose(runner, state !== "menu" ? poseCode() : 7, state === "menu" ? t * 3 : phase, hs, p.wallSide, dt, p.vy);
+  const bk = 1 - Math.exp(-dt * 8);
+  // which side the swing hook is on (+1 = right): the body leans in toward it, the camera banks with it
+  render.swingSide = p.swing ? Math.sign((p.swing.g.x - p.x) * Math.cos(p.facing) - (p.swing.g.z - p.z) * Math.sin(p.facing)) || 1 : 0;
+  runner.roll = lerp(runner.roll, p.swing ? -render.swingSide * 0.22 + clamp(p.turnRate * 0.05, -0.3, 0.3) : p.wallRun ? p.wallSide * 0.55 : (!p.grounded && p.wallT > 0) ? -p.wallSide * 0.35 : clamp(p.turnRate * (p.gliding ? 0.1 : 0.065) * clamp(hs / 6, 0.3, 1.3), -0.55, 0.55), bk);
+  // lean into acceleration, rock back when braking; the head leads turns and looks up/down with the jump arc
+  const acc = (hs - (render.hsPrev ?? hs)) / Math.max(dt, 1e-3); render.hsPrev = hs;
+  render.accLean = lerp(render.accLean || 0, p.grounded && p.slideT <= 0 ? clamp(-acc * 0.012, -0.22, 0.18) : 0, 1 - Math.exp(-dt * 7));
+  // sliding on a slope: the body lies along the surface
+  const f0 = fwd(), rise = p.onRamp ? p.onRamp.gx * f0.x + p.onRamp.gz * f0.z : 0;
+  render.slopeTilt = lerp(render.slopeTilt || 0, p.onRamp && p.slideT > 0 ? Math.atan(rise) : 0, 1 - Math.exp(-dt * 10));
+  // on a swing his whole body hangs from the tail and swings with the arc (head toward the swing point), like a pendulum,
+  // instead of holding one stiff pose
+  let sw = 0;
+  if (p.swing) {
+    const a = p.swing.h, ff = fwd(), ax = a.x - p.x, az = a.z - p.z, ay = a.y - (p.y + 1.0);
+    sw = clamp(-Math.atan2(ax * ff.x + az * ff.z, Math.max(0.3, ay)) * 0.75, -1.1, 1.1);
+  }
+  render.swingPitch = lerp(render.swingPitch || 0, sw, 1 - Math.exp(-dt * (p.swing ? 10 : 6)));
+  runner.rig.rotation.set(runner.lean + render.accLean + render.slopeTilt + p.flip + render.swingPitch, p.spin, runner.roll + (p.cork || 0));
+  const hk = 1 - Math.exp(-dt * 10);
+  // the head cancels most of the body's twist, so it keeps looking where you're going (side slide, hip swing)
+  render.headTurn = lerp(render.headTurn || 0, clamp(p.turnRate * 0.12, -0.55, 0.55), hk);
+  runner.head.rotation.y = render.headTurn - runner.body.rotation.y * 0.85;
+  runner.head.rotation.x = lerp(runner.head.rotation.x, p.grounded ? 0 : clamp(p.vy * 0.018, -0.3, 0.25), hk);
+  springSquash(runner, dt);
+  // tail swing: the tail reaches for the hook and an ember lash joins its tip to the ring
+  const tailC = runner.chains.tail;
+  if (p.swing) { const h = p.swing.g; tailC.aim = (tailC.aim || new THREE.Vector3()).set(h.x - p.x, h.y - (p.y + 0.6), h.z - p.z).normalize(); }
+  else tailC.aim = null;
+  updateWick(runner, dt, t, state === "menu" ? 0 : hs, p.combo, p.dashT > 0, _vel.set(p.vx, p.vy, p.vz), p.gliding);
+  if (p.swing) {
+    const a = tailC.pts[tailC.n - 1], h = p.swing.g, b = _lashB.set(h.x, h.y, h.z);
+    lash.visible = true; lash.position.copy(a).add(b).multiplyScalar(0.5); lash.scale.set(1, Math.max(0.01, a.distanceTo(b)), 1);
+    lash.quaternion.setFromUnitVectors(_up, _lashD.subVectors(b, a).normalize());
+  } else lash.visible = false;
+  for (const h of hooks) { // rings in reach glow brighter and swell, so you know you can grab one
+    const near = state === "play" && !p.swing && Math.hypot(p.x - h.x, p.z - h.z) < 3.8 && p.y > h.y - 5.5 && p.y < h.y + 0.8;
+    h.flash = Math.max(0, h.flash - dt * 3); h.near = lerp(h.near || 0, near ? 1 : 0, 1 - Math.exp(-dt * 10));
+    h.m.scale.setScalar(1 + h.near * 0.35 + h.flash * 0.5); h.m.rotation.y += dt * (1 + h.near * 4);
+  }
+  updateSparks(dt);
+
+  // camera: orbit with the mouse; drifts behind you on its own when you're not using the mouse
+  const k = 1 - Math.pow(0.002, dt);
+  camera.fov = lerp(camera.fov, clamp(62 + Math.max(0, hs - 6) * 0.75 + Math.max(0, -p.vy - 12) * 0.35 + p.fovKick * 7 + (p.gliding ? 4 : 0), 60, 94), k * 0.5); // speed FOV: wider the faster you go (and on long falls)
+  camera.updateProjectionMatrix();
+  const tg = render.tg || (render.tg = new THREE.Vector3(p.x, p.y + 1.4, p.z));
+  if (state === "menu") {
+    const a = t * 0.15; tg.set(p.x, p.y + 1.2, p.z);
+    camera.position.set(p.x + Math.sin(a) * 5.5, p.y + 2.0, p.z + Math.cos(a) * 5.5);
+    camera.lookAt(tg);
+  } else {
+    if (!locked() && hs > 4 && clock - lastMouse > 1) { let d = p.facing - camYaw; d = Math.atan2(Math.sin(d), Math.cos(d)); camYaw += d * (1 - Math.exp(-dt * 1.6)); }
+    const fk = 1 - Math.exp(-dt * 12);
+    tg.x = lerp(tg.x, p.x, fk); tg.z = lerp(tg.z, p.z, fk); tg.y = lerp(tg.y, p.y + (p.slideT > 0 ? 0.9 : 1.4), 1 - Math.exp(-dt * 6));
+    const dist = 5.6 + clamp(hs - RUN, 0, 20) * 0.08 + (p.gliding ? 1 : 0);
+    camera.position.set(tg.x + Math.sin(camYaw) * Math.cos(camPitch) * dist, tg.y + Math.sin(camPitch) * dist, tg.z + Math.cos(camYaw) * Math.cos(camPitch) * dist);
+    camera.position.y = Math.max(camera.position.y, p.y + 0.4);
+    camShake = Math.max(0, camShake - dt * 2);
+    camera.position.x += (Math.random() - 0.5) * camShake; camera.position.y += (Math.random() - 0.5) * camShake;
+    // landing dip: the camera sinks with the impact and springs back (exact critically damped spring, any frame rate)
+    { const w = 9, st = Math.min(dt, 0.05), e = Math.exp(-w * st), j = (camDipV + w * camDip) * st; camDip = (camDip + j) * e; camDipV = (camDipV - w * j) * e; }
+    camera.position.y += camDip;
+    camera.lookAt(tg.x, tg.y + 0.3 + camDip * 0.6, tg.z);
+    // camera roll: banks into fast turns (more the faster you go), tilts away from the wall on a wall run,
+    // and leans into the circle on a tail swing. Smoothed so it never jitters.
+    const bankTurn = clamp(p.turnRate * 0.022 * clamp(hs / RUN, 0, 1.6), -0.13, 0.13);
+    const bankWall = !p.grounded && p.wallT > 0 ? p.wallSide * 0.09 : 0;
+    const bankSwing = p.swing ? -render.swingSide * 0.11 : 0;
+    render.tilt = lerp(render.tilt || 0, p.swing ? bankSwing : bankTurn + bankWall, 1 - Math.exp(-dt * 5));
+    camera.rotation.z += render.tilt;
+  }
+
+  if (window.__camO) { const o = window.__camO; camera.position.set(p.x + o[0], p.y + o[1], p.z + o[2]); camera.lookAt(p.x, p.y + o[3], p.z); } // debug: pinned close-up camera
+  sun.position.set(p.x + 18, p.y + 32, p.z + 12); sun.target.position.set(p.x, p.y, p.z - 4);
+  moon.position.set(p.x - 120, 140, p.z - 700); moon.lookAt(camera.position);
+  window.__stars.position.copy(camera.position);
+
+  for (const r of rings) {
+    r.flash = Math.max(0, r.flash - dt * 2);
+    r.m.rotation.z = t * 0.6; r.m.scale.setScalar(1 + Math.sin(t * 3 + r.z) * 0.04 + r.flash * 0.5);
+    r.m.material.transparent = r.cd > 0; r.m.material.opacity = r.cd > 0 ? 0.35 : 1;
+  }
+  lanterns.forEach((l, i) => { mtx.makeTranslation(l.x + Math.sin(t * 0.3 + l.ph) * 0.8, l.y + Math.sin(t * 0.8 + l.ph) * 0.6, l.z); lanternMesh.setMatrixAt(i, mtx); });
+  lanternMesh.instanceMatrix.needsUpdate = true;
+  for (let i = 0; i < FF; i++) {
+    let x = ffPos[i * 3], y = ffPos[i * 3 + 1], z = ffPos[i * 3 + 2];
+    ffVel[i] += dt * 0.8; x += Math.cos(ffVel[i]) * dt * 0.6; y += dt * (0.7 + (i % 5) * 0.15);
+    if (Math.abs(x - p.x) > 28 || Math.abs(z - p.z) > 28 || y > p.y + 14) { x = p.x + rnd(-26, 26); z = p.z + rnd(-26, 26); y = p.y + rnd(-4, 4); }
+    ffPos[i * 3] = x; ffPos[i * 3 + 1] = y; ffPos[i * 3 + 2] = z;
+  }
+  ffGeo.attributes.position.needsUpdate = true;
+
+  const lk = state === "play" ? clamp((hs - 18) / 12, 0, 1) : 0;
+  for (const m of lines) { m.position.z += dt * (25 + hs * 2); if (m.position.z > 2) resetLine(m, false); m.material.opacity = lk * 0.35; }
+  if (shock.visible) { shock.userData.t += dt; const q = shock.userData.t / 0.45; shock.scale.setScalar(1 + q * 7); shock.material.opacity = 1 - q; if (q >= 1) shock.visible = false; }
+
+  if (actx) {
+    windGain.gain.value = state === "play" ? clamp((hs - 8) / 26, 0, 1) * 0.09 + (p.gliding ? 0.05 : 0) : 0;
+    windF.frequency.value = 300 + hs * 22;
+    const open = state === "play" ? (p.stumbleT > 0 ? 700 : 4500 + clamp(hs / MAXS, 0, 1) * 9000) : 3200;
+    musicLP.frequency.value = lerp(musicLP.frequency.value, open, 0.05);
+  }
+
+  $("speed").textContent = Math.round(hs * 3.6);
+  $("combo").textContent = p.combo;
+  $("flowbar").style.width = Math.min(100, p.combo * 5) + "%";
+  $("glidebar").style.width = (p.glide / GLIDE_MAX * 100) + "%";
+  if (Q.bloom) composer.render(); else renderer.render(scene, camera);
+}
+camera.position.set(0, 3, 14);
+requestAnimationFrame(frame);
+
+window.__fr = { boxes, ramps, get p() { return p; }, get state() { return state; }, start: startPlay, menu: toMenu, respawn,
+  tick: (dt = 1 / 60) => { const t0 = performance.now(); update(dt); render(dt); return performance.now() - t0; },
+  look: (yaw, pitch) => { camYaw = yaw; if (pitch !== undefined) camPitch = pitch; lastMouse = clock; }, keys, camera, runner,
+  musicTest: (n = 64) => { initAudio(); const t0 = actx.currentTime + 0.1; for (let s = 0; s < n; s++) playStep(s, t0 + s * 60 / BPM / 4); return actx.state; } };
+</script>
+
+</body>
+</html>
