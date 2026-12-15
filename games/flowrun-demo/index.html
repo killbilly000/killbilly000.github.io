@@ -1019,11 +1019,16 @@ function tone(f, dur, type, vol, { slide = 0, at = 0, dest = null, attack = 0.00
   g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   o.connect(g); g.connect(dest || sfxBus); o.start(t); o.stop(t + dur + 0.05);
 }
-function hiss(dur, vol, f, { at = 0, dest = null, q = 0.8, type = "bandpass" } = {}) {
+// filtered noise: the raw material of every whoosh, scrape and impact. `to` sweeps the filter (air rushing past changes
+// pitch), `attack` fades it in (a whoosh swells, it doesn't click on)
+function hiss(dur, vol, f, { at = 0, dest = null, q = 0.8, type = "bandpass", to = 0, attack = 0 } = {}) {
   if (!actx) return;
   const t = at || actx.currentTime, s = actx.createBufferSource(); s.buffer = noiseBuf;
-  const fl = actx.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = actx.createGain();
-  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  const fl = actx.createBiquadFilter(); fl.type = type; fl.frequency.setValueAtTime(f, t); fl.Q.value = q; const g = actx.createGain();
+  if (to) fl.frequency.exponentialRampToValueAtTime(to, t + dur);
+  if (attack) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + attack); }
+  else g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   s.connect(fl); fl.connect(g); g.connect(dest || sfxBus); s.start(t, Math.random()); s.stop(t + dur + 0.02);
 }
 const midi = (m) => 440 * Math.pow(2, (m - 69) / 12);
@@ -1156,17 +1161,27 @@ setInterval(() => {
   }
 }, 25);
 const sfx = {
-  jump: () => { tone(320, 0.18, "sine", 0.1, { slide: 260 }); hiss(0.12, 0.04, 2200); },
-  wall: () => { const c = CH[Math.floor(step / 16) % 4]; tone(midi(c[2] + 12), 0.18, "triangle", 0.07); tone(midi(c[3] + 12), 0.2, "sine", 0.05, { at: actx && actx.currentTime + 0.04 }); hiss(0.1, 0.06, 3000); },
-  land: () => { tone(120, 0.12, "sine", 0.18, { slide: -50 }); hiss(0.07, 0.05, 700); },
-  dash: () => { hiss(0.35, 0.12, 1800); tone(240, 0.3, "sine", 0.07, { slide: 500 }); },
-  slide: () => hiss(0.5, 0.06, 900),
-  whoosh: () => { hiss(0.45, 0.1, 1200); tone(180, 0.4, "sine", 0.05, { slide: 220 }); }, // bottom of a swing
-  slam: () => { tone(90, 0.5, "sine", 0.45, { slide: -40 }); hiss(0.35, 0.2, 400); },
-  ring: () => { const c = CH[Math.floor(step / 16) % 4]; c.forEach((n, i) => tone(midi(n + 24), 0.5, "sine", 0.05, { at: actx && actx.currentTime + i * 0.04 })); hiss(0.5, 0.08, 3000); },
-  trick: (n) => { const c = CH[Math.floor(step / 16) % 4]; [...c, c[0] + 12].slice(0, 2 + n).forEach((m, i) => tone(midi(m + 12), 0.3, "triangle", 0.06, { at: actx && actx.currentTime + i * 0.06 })); },
-  wipe: () => { hiss(0.4, 0.18, 500); tone(160, 0.35, "sine", 0.12, { slide: -90 }); },
-  vault: () => tone(520, 0.12, "sine", 0.06, { slide: 260 }),
+  // Real-world sounds only, no musical blips: air, cloth, impacts, scrapes. Kept subtle; the timing does the work.
+  jump: () => { hiss(0.16, 0.05, 900, { to: 2200, q: 0.7, attack: 0.02 }); tone(110, 0.09, "sine", 0.06, { slide: -40 }); },           // push-off: a puff of air and a soft kick
+  wall: () => { hiss(0.05, 0.08, 3500, { type: "highpass", q: 0.5 }); hiss(0.13, 0.05, 700, { to: 1900, q: 1.2 }); tone(140, 0.08, "sine", 0.06, { slide: -60 }); }, // tail snap / wall kick
+  land: (imp = 8) => { const k = clamp((imp - 4) / 16, 0.2, 1);                                                                        // a thud that grows with the drop
+    tone(85, 0.14 + 0.1 * k, "sine", 0.1 + 0.15 * k, { slide: -40 }); hiss(0.08 + 0.06 * k, 0.04 + 0.06 * k, 500, { type: "lowpass", q: 0.5 }); hiss(0.05, 0.02 * k, 2500, { type: "highpass" }); },
+  dash: () => { hiss(0.32, 0.11, 500, { to: 3200, q: 0.9, attack: 0.015 }); tone(70, 0.12, "sine", 0.08, { slide: -20 }); },            // a burst of air
+  slide: () => { hiss(0.55, 0.05, 1400, { to: 700, q: 1.5, attack: 0.03 }); hiss(0.4, 0.03, 350, { type: "lowpass" }); },               // a scrape that settles
+  whoosh: (k = 1) => { hiss(0.55, 0.09 * k, 350, { to: 1500, q: 0.9, attack: 0.18 }); hiss(0.45, 0.04 * k, 180, { type: "lowpass", attack: 0.15 }); }, // bottom of a swing: swells as you pass through
+  slam: () => { const n = actx && actx.currentTime; tone(62, 0.55, "sine", 0.4, { slide: -30 }); hiss(0.4, 0.2, 280, { type: "lowpass", q: 0.4 }); hiss(0.25, 0.06, 1800, { type: "highpass", at: n && n + 0.03 }); }, // impact + debris
+  ring: () => { hiss(0.7, 0.1, 250, { to: 1200, q: 0.6, attack: 0.08 }); hiss(0.5, 0.04, 2500, { type: "highpass", attack: 0.1 }); },   // updraft / hoop: a gust
+  perfect: () => { hiss(0.06, 0.08, 5000, { type: "highpass" }); hiss(0.6, 0.11, 400, { to: 2200, q: 0.8, attack: 0.05 }); tone(55, 0.35, "sine", 0.12, { slide: -15, attack: 0.03 }); }, // air cracks as you whip off
+  shard: () => { const n = actx && actx.currentTime; if (!n) return; for (let i = 0; i < 3; i++) tone(2400 + Math.random() * 1800, 0.3 + i * 0.12, "sine", 0.025, { at: n + i * 0.05 }); hiss(0.4, 0.03, 6000, { type: "highpass", attack: 0.02 }); }, // glassy clink
+  shimmer: (k) => { const n = actx && actx.currentTime; if (!n) return; for (let i = 0; i < 2; i++) tone(3000 + Math.random() * 1500, 0.6, "sine", 0.006 + 0.014 * k, { at: n + i * 0.09, attack: 0.05 }); }, // a nearby shard, faintly
+  trick: (n) => { hiss(0.2, 0.05 + 0.01 * n, 1200, { to: 600, q: 0.8 }); tone(75, 0.2, "sine", 0.1 + 0.03 * n, { slide: -30 }); },    // stuck the landing: cloth settles, weight lands
+  spin: (type, w = 0) => { const d = 0.28 / (1 + w * 0.5); hiss(d, 0.05 + 0.02 * w, type === "spin" ? 900 : 600, { to: type === "spin" ? 2000 : 1400, q: 1.1, attack: d * 0.6 }); }, // each rotation whips the air
+  wipe: () => { const n = actx && actx.currentTime; tone(90, 0.3, "sine", 0.15, { slide: -40 }); hiss(0.45, 0.08, 800, { to: 300, q: 0.7 }); hiss(0.12, 0.05, 400, { type: "lowpass", at: n && n + 0.15 }); }, // a tumble
+  vault: () => { hiss(0.045, 0.06, 2200, { q: 0.8 }); tone(160, 0.06, "sine", 0.04, { slide: -60 }); },                                    // hand slap on a ledge
+  ready: () => hiss(0.07, 0.035, 4200, { to: 6500, q: 1.5 }),                                                                             // tail flick: swing ready
+  deny: () => { tone(110, 0.08, "sine", 0.05, { slide: -30 }); hiss(0.05, 0.02, 600, { type: "lowpass" }); },                              // nothing to grab / no swing
+  surge: (i) => { tone(48 - i * 3, 0.9 + i * 0.2, "sine", 0.1 + i * 0.03, { slide: 10, attack: 0.25 }); hiss(0.9 + i * 0.2, 0.05 + 0.01 * i, 160, { to: 900, q: 0.6, attack: 0.3 }); }, // combo milestone: air pressure swells
+  ebb: () => hiss(0.6, 0.035, 900, { to: 250, q: 0.7, attack: 0.05 }),                                                                    // flow fading: a soft exhale
   beep: (hi) => tone(hi ? 1046 : 523, hi ? 0.5 : 0.18, "sine", 0.12),
   finish: () => [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, 0.5, "triangle", 0.07, { at: actx && actx.currentTime + i * 0.08 })),
 };
@@ -1277,7 +1292,12 @@ function pop(text, cls = "") {
   $("pops").appendChild(el); setTimeout(() => el.remove(), 1000);
   while ($("pops").children.length > 3) $("pops").firstChild.remove();
 }
-function flow(n, label, cls) { p.combo += n; p.comboT = 3.2; if (label) pop(label, cls); }
+// combo milestones get a low air-pressure swell (felt more than heard); the bigger the milestone, the deeper
+const FLOW_MARKS = [10, 25, 50, 100, 200];
+function flow(n, label, cls) {
+  const before = p.combo; p.combo += n; p.comboT = 3.2; if (label) pop(label, cls);
+  const mk = FLOW_MARKS.findIndex((m) => before < m && p.combo >= m); if (mk >= 0) sfx.surge(mk);
+}
 // movement input, relative to where the camera looks
 function wishDir() {
   const f = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0), s = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
@@ -1356,7 +1376,7 @@ function groundUnder(x, z, below) {
 function tryHook() {
   if (p.swing || p.swingCD > 0 || p.stumbleT > 0 || p.grabArmed === false) return;
   // one swing per trip through the air: land, touch a wall, land a trick or fly through a hoop to earn the next one
-  if (p.swingCharge === false) { p.grabArmed = false; pop("NO SWING: LAND OR TRICK", "bad"); sfx.vault(); return; }
+  if (p.swingCharge === false) { p.grabArmed = false; pop("NO SWING: LAND OR TRICK", "bad"); sfx.deny(); return; }
   const g = findGrab(); if (!g) return;
   p.swingCharge = false;
   endDash();
@@ -1464,7 +1484,7 @@ function releaseSwing(jumped, auto) {
   p.cutOK = false; p.airDash = true; // a dash is ready the moment you let go
   if (auto) p.floatT = 0.2; // floated off the top: a short hang before you fall
   if (perfect) {
-    addSpeed(4, 26); p.vy += 2.5; flow(2, "PERFECT RELEASE", "gold"); sfx.ring(); p.fovKick = Math.max(p.fovKick, 1.2); runner.sqV -= 6;
+    addSpeed(4, 26); p.vy += 2.5; flow(2, "PERFECT RELEASE", "gold"); sfx.perfect(); p.fovKick = Math.max(p.fovKick, 1.2); runner.sqV -= 6;
   } else if (s.t > 0.35) { addSpeed(1, 24); flow(1, "SWING", "gold"); sfx.jump(); p.fovKick = Math.max(p.fovKick, 0.6); runner.sqV -= 4; }
   p.flingT = 0.35; // stretch-out pose
 }
@@ -1519,7 +1539,7 @@ function refillSwing(fromTrick) {
   if (p.swingCharge !== false || p.swing) return;
   if (fromTrick) { if (p.trickRefund === false) return; p.trickRefund = false; }
   p.swingCharge = true; p.tipFlash = 1;
-  if (!p.grounded) { pop("SWING READY", "gold"); sfx.vault(); }
+  if (!p.grounded) { pop("SWING READY", "gold"); sfx.ready(); }
 }
 function onLand(impact = 0) {
   refillSwing();
@@ -1556,7 +1576,7 @@ function onLand(impact = 0) {
     else { p.slideT = 0.8; p.slideBuf = 0; p.slideLandT = clock; addSpeed(1, 22); sfx.slide(); runner.sqV += 3; }
   }
   else {
-    sfx.land();
+    sfx.land(impact);
     // landings match your speed: a hard, fast landing skids (legs braced, leaning back) and carries straight on into the run
     if (impact > 13 && p.hs > 6) { p.skidT = 0.28; hiss(0.25, 0.05, 600); }
     camShake = Math.max(camShake, clamp((impact - 14) * 0.02, 0, 0.25));
@@ -1595,7 +1615,7 @@ function update(dt) {
   p.jumpBuf -= dt; p.slideBuf -= dt; p.dashCD -= dt; p.coyote -= dt; p.wallT -= dt; p.stumbleT -= dt; p.fovKick = Math.max(0, p.fovKick - dt * 3); p.floatT = (p.floatT || 0) - dt; p.flingT = (p.flingT || 0) - dt; p.skidT = (p.skidT || 0) - dt; p.takeoffT = (p.takeoffT || 0) - dt; p.airBoostT = (p.airBoostT || 0) - dt;
   p.dashBuf = (p.dashBuf || 0) - dt; if (p.dashBuf > 0 && !p.swing && p.dashCD <= 0 && (p.grounded || p.airDash)) { p.dashBuf = 0; dash(); } // dash pressed a moment too early still fires
   p.comboT -= dt; p.rollT -= dt; p.mantleT -= dt; p.momT = p.slideT > 0 ? 0.6 : (p.momT || 0) - dt;
-  if (p.comboT <= 0 && p.combo > 0) { p.combo = Math.floor(p.combo / 2); p.comboT = 1.2; }
+  if (p.comboT <= 0 && p.combo > 0) { if (p.combo >= 6) sfx.ebb(); p.combo = Math.floor(p.combo / 2); p.comboT = 1.2; }
   camYaw += ((keys.ArrowLeft ? 1 : 0) - (keys.ArrowRight ? 1 : 0)) * 2.4 * dt;
 
   // horizontal movement: momentum on the ground, keep your speed in the air, slides glide
@@ -1701,6 +1721,7 @@ function update(dt) {
     p.trick.t += dt * (1 + Math.min((p.wind || 0) * 1.5, 2.2));
     if (p.trick.t >= p.trick.dur) {
       p.tricks.push(p.trick.type); refillSwing(true); // a clean trick in the air earns your swing back
+      sfx.spin(p.trick.type, Math.min((p.wind || 0) * 1.5, 2.2)); // the whoosh of each full rotation, as it comes round
       if (p.trick.type === "spin") { // a corkscrew carves: each rotation turns your flight toward where you are steering / looking
         const d = wishDir() || { x: -Math.sin(camYaw), z: -Math.cos(camYaw) }, h = Math.hypot(p.vx, p.vz);
         if (h > 2) { const cur = Math.atan2(p.vx, p.vz); let da = Math.atan2(d.x, d.z) - cur; da = Math.atan2(Math.sin(da), Math.cos(da));
@@ -1797,7 +1818,7 @@ function update(dt) {
   // ember shards: fly / run through one to collect it
   for (const s of shards) if (!s.got && Math.abs(p.x - s.x) < 1.3 && Math.abs(p.z - s.z) < 1.3 && Math.abs(p.y + 0.9 - s.y) < 1.6) {
     s.got = true; const n = shards.filter((q) => q.got).length;
-    flow(2, n === shards.length ? "ALL EMBER SHARDS!" : `EMBER SHARD ${n}/${shards.length}`, "gold"); sfx.ring(); refillSwing();
+    flow(2, n === shards.length ? "ALL EMBER SHARDS!" : `EMBER SHARD ${n}/${shards.length}`, "gold"); sfx.shard(); refillSwing();
   }
   // entering a district: its name pops up (only once you've been in it for half a second, so running along a border
   // doesn't flicker between names)
@@ -1808,6 +1829,10 @@ function update(dt) {
   }
   // what a grab would latch onto right now (drawn as the grab marker)
   p.aim = !p.swing && p.swingCharge !== false && p.stumbleT <= 0 ? findGrab() : null;
+  // ember shards hum softly when you're close to one you haven't found
+  { let near = 1e9; for (const s of shards) if (!s.got) near = Math.min(near, Math.hypot(p.x - s.x, p.y + 0.9 - s.y, p.z - s.z));
+    p.shardHumT = (p.shardHumT || 0) - dt;
+    if (near < 20 && p.shardHumT <= 0) { sfx.shimmer(1 - near / 20); p.shardHumT = 0.9 + near / 12; } }
   p.visOff *= Math.exp(-dt * 13); if (p.visOff < 0.002) p.visOff = 0;
 }
 function poseCode() {
@@ -1970,7 +1995,7 @@ function render(dt) {
   if (shock.visible) { shock.userData.t += dt; const q = shock.userData.t / 0.45; shock.scale.setScalar(1 + q * 7); shock.material.opacity = 1 - q; if (q >= 1) shock.visible = false; }
 
   if (actx) {
-    windGain.gain.value = state === "play" ? clamp((hs - 8) / 26, 0, 1) * 0.09 + (p.gliding ? 0.05 : 0) : 0;
+    windGain.gain.value = state === "play" ? clamp((hs - 8) / 26, 0, 1) * 0.09 + (p.gliding ? 0.05 : 0) + clamp(p.combo / 60, 0, 1) * 0.03 : 0; // a big combo thickens the wind a touch
     windF.frequency.value = 300 + hs * 22;
     const open = state === "play" ? (p.stumbleT > 0 ? 700 : 4500 + clamp(hs / MAXS, 0, 1) * 9000) : 3200;
     musicLP.frequency.value = lerp(musicLP.frequency.value, open, 0.05);
