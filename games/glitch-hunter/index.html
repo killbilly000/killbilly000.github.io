@@ -32,6 +32,27 @@
   .btn.ghost { background: transparent; color: #e6ebf5; border: 1px solid rgba(255,255,255,.25); }
   .row { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
   .controls { color: #8b96ad; font-size: 13px; margin: 0; max-width: 640px; line-height: 1.6; }
+  /* Start-screen key guide */
+  .keys { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; margin-top: 10px; max-width: 900px; }
+  .kc { display: flex; flex-direction: column; align-items: center; gap: 10px; min-width: 118px; padding: 14px 16px 12px;
+    background: rgba(13,19,34,.75); border: 1px solid rgba(55,226,180,.25); border-radius: 12px; }
+  .kc > span { font-size: 15px; font-weight: 700; letter-spacing: .1em; color: #e6ebf5; }
+  .kc.gold { border-color: rgba(255,209,102,.5); } .kc.gold > span { color: #ffd166; }
+  .kc.dim { min-width: 80px; opacity: .8; }
+  .caps { display: flex; align-items: center; gap: 8px; min-height: 64px; }
+  .caps b { color: #8b96ad; font-size: 13px; font-weight: 400; }
+  kbd { display: inline-grid; place-items: center; min-width: 40px; height: 40px; padding: 0 8px; box-sizing: border-box;
+    font: 900 18px Consolas, monospace; color: #fff; background: #1a2338; border: 1px solid rgba(255,255,255,.25);
+    border-bottom-width: 4px; border-radius: 8px; }
+  kbd.wide { min-width: 140px; font-size: 15px; letter-spacing: .15em; }
+  .wasd { display: grid; grid-template-columns: repeat(3, 40px); grid-template-rows: 40px 40px; gap: 4px; min-height: 0; }
+  .wasd .w { grid-column: 2; grid-row: 1; } .wasd kbd:nth-child(2) { grid-column: 1; grid-row: 2; }
+  .wasd kbd:nth-child(3) { grid-column: 2; grid-row: 2; } .wasd kbd:nth-child(4) { grid-column: 3; grid-row: 2; }
+  .mouse { width: 38px; height: 56px; border: 2px solid rgba(255,255,255,.5); border-radius: 19px 19px 16px 16px;
+    position: relative; display: block; overflow: hidden; }
+  .mouse i { position: absolute; top: 0; width: 50%; height: 24px; border-bottom: 2px solid rgba(255,255,255,.5); }
+  .mouse .l { left: 0; border-right: 1px solid rgba(255,255,255,.5); } .mouse .r { right: 0; border-left: 1px solid rgba(255,255,255,.5); }
+  .mouse .on { background: #37e2b4; } .kc.gold .mouse .on { background: #ffd166; }
   .back { position: fixed; top: 16px; left: 18px; color: #8b96ad; text-decoration: none; font-size: 14px; }
   .back:hover { color: #fff; }
   .touch-only { display: none; }
@@ -97,7 +118,13 @@
   <h1 class="title" data-text="GLITCH HUNTER">GLITCH HUNTER</h1>
   <p class="tag">You're the QA tester. The build is crawling with bugs. Squash them to the beat before they crash the game.</p>
   <button id="play" class="btn">START TEST RUN</button>
-  <p class="controls desk-only">WASD move &middot; mouse aim &middot; hold click to fire &middot; RIGHT CLICK parry shots &middot; SPACE dash &middot; P pause &middot; M mute</p>
+  <div class="keys desk-only">
+    <div class="kc"><div class="caps wasd"><kbd class="w">W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div><span>MOVE</span></div>
+    <div class="kc"><div class="caps"><span class="mouse"><i class="l on"></i><i class="r"></i></span></div><span>AIM &amp; HOLD TO FIRE</span></div>
+    <div class="kc gold"><div class="caps"><span class="mouse"><i class="l"></i><i class="r on"></i></span><b>or</b><kbd>E</kbd></div><span>PARRY SHOTS</span></div>
+    <div class="kc"><div class="caps"><kbd class="wide">SPACE</kbd></div><span>DASH</span></div>
+    <div class="kc dim"><div class="caps"><kbd>P</kbd><kbd>M</kbd></div><span>PAUSE / MUTE</span></div>
+  </div>
   <p class="controls touch-only">Left thumb: move &middot; right thumb: aim &amp; fire &middot; PARRY and DASH buttons</p>
   <p class="bestline">BEST: <span id="bestMenu">0</span></p>
 </div>
