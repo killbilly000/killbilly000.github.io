@@ -54,6 +54,18 @@
   .report .grid b { color: #fff; float: right; }
   .newbest { color: #ffd166; font-weight: 700; }
 
+  /* Boss upgrade cards */
+  .cards { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; margin-top: 8px; }
+  .card { font: inherit; color: #e6ebf5; width: 210px; min-height: 150px; padding: 18px 16px; border-radius: 12px; cursor: pointer;
+    background: #0d1322; border: 1px solid rgba(124,255,107,.35); display: flex; flex-direction: column; gap: 10px; text-align: left;
+    position: relative; animation: rin .35s ease-out backwards; transition: transform .15s, border-color .15s, box-shadow .15s; }
+  .card:nth-child(2) { animation-delay: .07s; } .card:nth-child(3) { animation-delay: .14s; }
+  .card:hover { transform: translateY(-4px); border-color: #7cff6b; box-shadow: 0 10px 30px rgba(124,255,107,.2); }
+  .card b { color: #7cff6b; font-size: 17px; }
+  .card span { color: #a9b3c9; font-size: 13px; line-height: 1.45; }
+  .card .key { position: absolute; top: 10px; right: 12px; color: #4a5470; font-weight: 700; }
+  .card em { color: #ffd166; font-size: 11px; font-style: normal; }
+
   /* In-game buttons */
   #ui { position: fixed; top: 12px; right: 12px; display: none; gap: 8px; }
   #ui.show { display: flex; }
@@ -76,7 +88,7 @@
 
 <div id="menu" class="screen show">
   <a class="back" href="../../">&larr; Portfolio</a>
-  <p class="kicker">BUILD 0.4 &middot; QA ENVIRONMENT</p>
+  <p class="kicker">BUILD 0.5 &middot; QA ENVIRONMENT</p>
   <h1 class="title" data-text="GLITCH HUNTER">GLITCH HUNTER</h1>
   <p class="tag">You're the QA tester. The build is crawling with bugs. Squash them before they crash the game.</p>
   <button id="play" class="btn">START TEST RUN</button>
@@ -91,6 +103,13 @@
     <button id="resume" class="btn">RESUME</button>
     <a class="btn ghost" href="../../">QUIT TO PORTFOLIO</a>
   </div>
+</div>
+
+<div id="upgrade" class="screen">
+  <p class="kicker" style="color:#7cff6b">MEMORY LEAK PATCHED</p>
+  <h2>CHOOSE AN UPGRADE</h2>
+  <p class="controls">It stays for the rest of this run. Press 1, 2 or 3, or click.</p>
+  <div class="cards" id="cards"></div>
 </div>
 
 <div id="over" class="screen">
@@ -198,20 +217,74 @@
     brk() { tone(400, 0.3, "sawtooth", 0.1, -300); },
   };
 
-  // Background music: a simple synth bass + hats loop, sequenced in code
-  const BASS = [45, 45, 57, 45, 48, 48, 60, 48, 43, 43, 55, 43, 47, 47, 59, 50];
+  // ================= Music: a retro boom-bap beat, sequenced in code =================
+  // 16 steps per bar, swung 16ths. Tempo and layers rise with the wave number.
   const midi = (m) => 440 * Math.pow(2, (m - 69) / 12);
-  let step = 0;
+  const ROOTS = [45, 41, 48, 43];                         // Am - F - C - G (bass roots per bar)
+  const CHORDS = [[57, 60, 64, 67], [53, 57, 60, 64], [55, 60, 64, 67], [55, 59, 62, 65]]; // min7-ish voicings
+  const ARP = [0, 2, 1, 3, 2, 1, 3, 2];
+  let step = 0, nextNote = 0, beatPulse = 0, dangerPulse = 0;
+  const bossAlive = () => enemies.some((e) => e.type === "boss");
+  const bpm = () => Math.min(124, 86 + (Math.max(1, wave) - 1) * 3) + (bossAlive() ? 4 : 0);
+
+  function kick(t, vol = 0.7) {
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = "sine";
+    o.frequency.setValueAtTime(155, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.2);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.38);
+    o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.4);
+    noise(0.012, vol * 0.25, 3500, 1, t - actx.currentTime);   // the beater "click"
+  }
+  function snare(t, vol = 0.4) {
+    const d = t - actx.currentTime;
+    noise(0.22, vol, 1900, 0.6, d);                     // body of the crack
+    noise(0.09, vol * 0.5, 5000, 1, d);                 // sizzle
+    tone(190, 0.1, "triangle", vol * 0.45, -60, d);     // drum tone
+  }
+  function hat(t, vol = 0.05, open = false) { noise(open ? 0.13 : 0.03, vol, 9500, 1.2, t - actx.currentTime); }
+  function pulseAt(t, kind) { // sync visuals to the beat
+    setTimeout(() => { if (kind === "beat") beatPulse = 1; else dangerPulse = 1; }, Math.max(0, (t - actx.currentTime) * 1000));
+  }
+
+  function playStep(s, t) {
+    const i = s % 16, bar = Math.floor(s / 16) % 4, lvl = wave, boss = bossAlive();
+    const d = t - actx.currentTime;
+    // drums: boom ... bap
+    if (i === 0 || i === 7 || i === 10 || (lvl >= 7 && (i === 2 || i === 14))) { kick(t, i === 0 ? 0.75 : 0.6); if (i === 0 || i === 10) pulseAt(t, "beat"); }
+    if (i === 4 || i === 12) { snare(t); pulseAt(t, "beat"); }
+    if (i === 15) snare(t, 0.08);                                        // ghost note
+    if (boss && bar === 3 && i >= 13) snare(t, 0.18);                    // boss fill
+    if (i % 2 === 0) hat(t, i % 4 === 0 ? 0.05 : 0.035, i === 14);
+    else if (lvl >= 3) hat(t, 0.02);                                     // busier hats from wave 3
+    if (lvl >= 9 && i >= 12) hat(t + 30 / bpm() / 4, 0.02);              // hyper hat rolls
+    // bass on the kicks
+    const root = ROOTS[bar];
+    if (i === 0 || i === 7 || i === 10) tone(midi(root), i === 0 ? 0.4 : 0.22, "triangle", 0.28, 0, d);
+    if (boss && i % 4 === 0) tone(midi(root + 12), 0.14, "sawtooth", 0.05, 0, d);
+    // dusty chord stabs (the "sample")
+    if (i === 0 || i === 6 || (lvl >= 4 && i === 11)) for (const n of CHORDS[bar]) tone(midi(n), 0.5, "triangle", 0.025, 0, d);
+    // retro chiptune arp from wave 5
+    if (lvl >= 5 && i % 2 === 0) tone(midi(CHORDS[bar][ARP[(i / 2) % 8]] + 12), 0.08, "square", 0.022, 0, d);
+    // vinyl crackle
+    if (Math.random() < 0.35) noise(0.006, rand(0.01, 0.03), rand(2000, 6000), 2, d + rand(0, 0.05));
+    // danger: an extra off-beat heartbeat + rising tick when bugs are close
+    if (danger > 0.1) {
+      if (i === 3 || i === 11) { kick(t, 0.25 + danger * 0.45); pulseAt(t, "danger"); }
+      if (i % 2 === 1) tone(700 + danger * 900, 0.05, "square", 0.02 + danger * 0.06, 0, d);
+    }
+  }
+
   setInterval(() => {
-    if (state !== "playing" || !actx || muted) return;
-    const bossOn = enemies.some((e) => e.type === "boss");
-    const n = BASS[step % 16];
-    tone(midi(n), 0.2, "triangle", 0.09);
-    if (bossOn) tone(midi(n + 12), 0.12, "sawtooth", 0.025);
-    if (step % 2 === 1) noise(0.04, 0.035, 9000, 1.5);
-    if (step % 4 === 0) tone(60, 0.12, "sine", bossOn ? 0.22 : 0.14, -30);
-    step++;
-  }, 60000 / 128 / 2);
+    if (!actx || muted || state !== "playing") { nextNote = 0; return; }
+    if (nextNote < actx.currentTime) nextNote = actx.currentTime + 0.05;
+    while (nextNote < actx.currentTime + 0.12) {
+      const stepLen = 60 / bpm() / 4;
+      const swing = step % 2 === 1 ? stepLen * 0.16 : 0;   // the boom-bap swing
+      playStep(step, nextNote + swing);
+      nextNote += stepLen;
+      step++;
+    }
+  }, 25);
 
   // ================= Enemy types =================
   const TYPES = {
@@ -233,15 +306,41 @@
     heal:   { label: "+", color: "#37e2b4", text: "PATCH: INTEGRITY +1" },
   };
 
+  // Small permanent upgrades: one random pick each time you kill a mini-boss
+  const SMALL_UPGRADES = [
+    { name: "+6% fire rate",       apply: (p) => { p.fireMul *= 0.94; } },
+    { name: "+5% move speed",      apply: (p) => { p.speedMul *= 1.05; } },
+    { name: "+8% bullet speed",    apply: (p) => { p.bulletSpd *= 1.08; } },
+    { name: "-8% dash cooldown",   apply: (p) => { p.dashMax *= 0.92; } },
+    { name: "+25 pickup magnet",   apply: (p) => { p.magnet += 25; } },
+    { name: "+0.3s combo window",  apply: (p) => { p.comboWin += 0.3; } },
+  ];
+  // Big permanent upgrades: choose 1 of 3 after each Memory Leak
+  const BIG_UPGRADES = [
+    { id: "multi",   name: "Multithreading",    desc: "Fire one extra bullet with every shot." , apply: (p) => { p.extraShots++; } },
+    { id: "gc",      name: "Garbage Collector", desc: "+1 max integrity and fully repaired.",   apply: (p) => { p.maxHp++; p.hp = p.maxHp; } },
+    { id: "pierce",  name: "Breakpoint Rounds", desc: "Bullets pierce through one more bug.",   apply: (p) => { p.pierce++; } },
+    { id: "over",    name: "Overclock",         desc: "+20% fire rate.",                        apply: (p) => { p.fireMul *= 0.8; } },
+    { id: "hot",     name: "Hot Reload",        desc: "Dash recharges 35% faster and hurts bugs you dash through.", apply: (p) => { p.dashMax *= 0.65; p.dashDmg += 3; } },
+    { id: "tests",   name: "Unit Tests",        desc: "Start every wave with a Firewall shield.", apply: (p) => { p.autoShield = true; p.shield = true; } },
+    { id: "crit",    name: "Critical Path",     desc: "Bullets deal 50% more damage.",          apply: (p) => { p.dmg *= 1.5; } },
+  ];
+  const ELITE_NAMES = { crawler: "MAJOR CRAWLER", splitter: "MAJOR SPLITTER", spitter: "MAJOR SPITTER", blinker: "MAJOR GLITCH" };
+
   // ================= Game state =================
   let state = "menu", time = 0;
   let player, bullets, ebullets, enemies, pending, particles, sparks, texts, rings, ripples, pickups, trails;
   let score, wave, queue, spawnT, clearing, clearT, shake, hitstop, lastStop, glitchT, flash, flashColor;
   let combo, comboT, comboPop, maxCombo, kills, shots, hits, banner, fireCD, lastHit;
+  let danger = 0, upgradeT = 0, upgrades = [], upgradeChoices = [];
 
   function reset() {
     player = { x: W / 2, y: H / 2, vx: 0, vy: 0, r: 12, hp: 3, maxHp: 3, inv: 0, ang: -Math.PI / 2,
-               dashT: 0, dashCD: 0, dx: 0, dy: 0, shield: false, rapid: 0, spread: 0 };
+               dashT: 0, dashCD: 0, dx: 0, dy: 0, shield: false, rapid: 0, spread: 0,
+               // permanent upgrade stats
+               fireMul: 1, speedMul: 1, bulletSpd: 780, dashMax: 0.9, magnet: 110, comboWin: 2.5,
+               extraShots: 0, pierce: 0, dmg: 1, dashDmg: 0, autoShield: false, dashHit: null };
+    danger = 0; upgradeT = 0; upgrades = []; upgradeChoices = [];
     bullets = []; ebullets = []; enemies = []; pending = []; particles = []; sparks = [];
     texts = []; rings = []; ripples = []; pickups = []; trails = [];
     score = 0; wave = 0; queue = []; spawnT = 0; clearing = false; clearT = 0;
@@ -274,7 +373,24 @@
       x = side === 1 ? W - m : side === 3 ? m : rand(m, W - m);
       y = side === 0 ? m : side === 2 ? H - m : rand(m, H - m);
     } while (Math.hypot(x - player.x, y - player.y) < 220 && ++tries < 12);
+    if (type === "elite") return spawnElite(x, y);
     enemies.push(makeEnemy(type, x, y, type === "boss" ? 1.4 : 0.7));
+  }
+
+  // Mini-boss: a bigger, tougher version of the newest bug type
+  function spawnElite(x, y) {
+    const pool = ["crawler", "splitter", "spitter", "blinker"].slice(0, Math.min(4, wave));
+    const base = wave <= 4 ? pool[pool.length - 1] : pool[Math.floor(Math.random() * pool.length)];
+    const e = makeEnemy(base, x, y, 1.1);
+    e.elite = true;
+    e.r = Math.round(e.r * 1.75);
+    e.hp = e.maxHp = 10 + wave * 2.5;
+    e.speed *= 0.85;
+    e.score *= 8;
+    e.name = ELITE_NAMES[base];
+    enemies.push(e);
+    shoutText("MINI-BOSS: " + e.name, "#ffd166", 28);
+    sfx.wave();
   }
 
   function pickType(n) {
@@ -301,10 +417,12 @@
       if (n === 2) queue[0] = "splitter";
       if (n === 3) queue[0] = "spitter";
       if (n === 4) queue[0] = "blinker";
+      queue.push("elite"); // every normal wave ends with a mini-boss
       banner = { text: "WAVE " + n, sub: NEW_BUG[n] || FLAVOR[(n - 1) % FLAVOR.length], t: 2.2, color: NEW_BUG[n] ? "#ffd166" : "#37e2b4" };
       sfx.wave();
     }
     spawnT = 1.2;
+    if (player.autoShield) player.shield = true;
   }
 
   function startGame() {
@@ -330,19 +448,20 @@
     $("rTitle").textContent = `Build crashed on wave ${wave}`;
     const survived = Math.max(0, wave - 1);
     $("rSteps").innerHTML =
-      `<li>Launch build 0.4</li>` +
+      `<li>Launch build 0.5</li>` +
       `<li>${survived ? `Clear ${survived} wave${survived > 1 ? "s" : ""}` : "Panic immediately"}</li>` +
       `<li>Get hit by ${killer}</li>`;
     $("rStats").innerHTML =
       `<span class="k">Score <b>${fmt(score)}</b></span><span class="k">Best <b>${fmt(best)}</b></span>` +
       `<span class="k">Bugs squashed <b>${kills}</b></span><span class="k">Max combo <b>${maxCombo}x</b></span>` +
       `<span class="k">Accuracy <b>${acc}%</b></span><span class="k">Wave <b>${wave}</b></span>` +
-      (isBest ? `<span class="newbest">NEW PERSONAL BEST!</span>` : "");
+      (isBest ? `<span class="newbest">NEW PERSONAL BEST!</span>` : "") +
+      (upgrades.length ? `<span class="k" style="grid-column:1/-1">Upgrades: <span style="color:#cfd6e4">${upgrades.join(", ")}</span></span>` : "");
     setTimeout(() => { if (state === "over") show("over"); }, 1100);
   }
 
   function show(id) {
-    for (const s of ["menu", "pause", "over"]) $(s).classList.toggle("show", s === id);
+    for (const s of ["menu", "pause", "over", "upgrade"]) $(s).classList.toggle("show", s === id);
     const inGame = id === null && (state === "playing");
     $("ui").classList.toggle("show", inGame || id === "pause");
     $("dashBtn").classList.toggle("show", inGame);
@@ -366,8 +485,8 @@
   }
   // osu-style: ripple = expanding wave that also bends the background grid
   function addRipple(x, y, color, s = 1) {
-    ripples.push({ x, y, color, s, t: 0, life: 0.9 });
-    if (ripples.length > 12) ripples.shift();
+    ripples.push({ x, y, color, s, t: 0, life: 1.15 });
+    if (ripples.length > 14) ripples.shift();
   }
   function addRing(x, y, color, r0, r1, life, w = 3, fill = false) {
     rings.push({ x, y, color, r0, r1, life, t: 0, w, fill });
@@ -388,6 +507,11 @@
     keys[e.code] = true;
     if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) e.preventDefault();
     if (e.repeat) return;
+    if (state === "choosing") {
+      const i = ["Digit1", "Digit2", "Digit3", "Numpad1", "Numpad2", "Numpad3"].indexOf(e.code) % 3;
+      if (i >= 0) chooseUpgrade(i);
+      return;
+    }
     if (state === "menu" && e.code === "Enter") startGame();
     else if (state === "over" && (e.code === "KeyR" || e.code === "Enter") && $("over").classList.contains("show")) startGame();
     else if (state === "playing" && (e.code === "Space" || e.code === "ShiftLeft" || e.code === "ShiftRight")) dash();
@@ -453,7 +577,7 @@
     if (Math.hypot(mx, my) < 0.2) { mx = Math.cos(p.ang); my = Math.sin(p.ang); }
     const l = Math.hypot(mx, my) || 1;
     p.dx = mx / l; p.dy = my / l;
-    p.dashT = 0.14; p.dashCD = 0.9; p.inv = Math.max(p.inv, 0.25);
+    p.dashT = 0.14; p.dashCD = p.dashMax; p.inv = Math.max(p.inv, 0.25); p.dashHit = new Set();
     addRing(p.x, p.y, "#37e2b4", 8, 40, 0.3, 2);
     sfx.dash();
   }
@@ -465,8 +589,17 @@
       p.dashT -= dt;
       p.x += p.dx * 950 * dt; p.y += p.dy * 950 * dt;
       trails.push({ x: p.x, y: p.y, ang: p.ang, life: 0.25 });
+      if (p.dashDmg > 0) { // Hot Reload: dashing through bugs hurts them
+        for (const e of enemies) {
+          if (e.dead || e.spawn > 0 || p.dashHit.has(e)) continue;
+          if (Math.hypot(e.x - p.x, e.y - p.y) < e.r + p.r + 6) {
+            p.dashHit.add(e);
+            hitEnemy(e, { x: e.x, y: e.y, vx: p.dx * 400, vy: p.dy * 400, dmg: p.dashDmg });
+          }
+        }
+      }
     } else {
-      const speed = 270;
+      const speed = 270 * p.speedMul;
       p.vx += (mx * speed - p.vx) * Math.min(1, dt * 12);
       p.vy += (my * speed - p.vy) * Math.min(1, dt * 12);
       p.x += p.vx * dt; p.y += p.vy * dt;
@@ -481,12 +614,14 @@
 
     fireCD -= dt;
     if (firing && fireCD <= 0) {
-      fireCD = p.rapid > 0 ? 0.055 : 0.11;
-      const n = p.spread > 0 ? 3 : 1;
+      fireCD = (p.rapid > 0 ? 0.055 : 0.11) * p.fireMul;
+      const n = (p.spread > 0 ? 3 : 1) + p.extraShots;
+      const spreadAng = n > 3 ? 0.12 : 0.16;
       for (let i = 0; i < n; i++) {
-        const a = p.ang + (i - (n - 1) / 2) * 0.16 + rand(-0.03, 0.03);
+        const a = p.ang + (i - (n - 1) / 2) * spreadAng + rand(-0.03, 0.03);
         const c = Math.cos(a), s = Math.sin(a);
-        bullets.push({ x: p.x + c * 18, y: p.y + s * 18, vx: c * 780, vy: s * 780, life: 0.9, hit: false });
+        bullets.push({ x: p.x + c * 18, y: p.y + s * 18, vx: c * p.bulletSpd, vy: s * p.bulletSpd, life: 0.9,
+                       hit: false, dmg: p.dmg, pierce: p.pierce, hitSet: null });
       }
       shots += n;
       // muzzle flash + tiny recoil
@@ -534,7 +669,7 @@
 
   // ================= Hits and kills =================
   function hitEnemy(e, b) {
-    e.hp--; e.flash = 0.07; e.pop = 1;
+    e.hp -= b.dmg || 1; e.flash = 0.07; e.pop = 1;
     const kb = e.type === "boss" ? 0.004 : e.type === "splitter" ? 0.05 : 0.1;
     e.vx += b.vx * kb; e.vy += b.vy * kb;
     // spark streaks bounce back off the bug
@@ -551,10 +686,10 @@
   function killEnemy(e) {
     if (e.dead) return;
     e.dead = true;
-    kills++; combo++; comboT = 2.5; comboPop = 1; maxCombo = Math.max(maxCombo, combo);
+    kills++; combo++; comboT = player.comboWin; comboPop = 1; maxCombo = Math.max(maxCombo, combo);
     const mult = getMult(), pts = Math.round(e.score * mult);
     score += pts;
-    const big = e.type === "boss", mid = e.r >= 15;
+    const big = e.type === "boss" || e.elite, mid = e.r >= 15;
 
     // the osu-style hit burst: flash disc, fast white ring, slow coloured ring, grid ripple
     addRing(e.x, e.y, e.color, e.r * 0.8, e.r * 2.2, 0.18, 0, true);
@@ -564,23 +699,35 @@
     burst(e.x, e.y, e.color, big ? 120 : 12 + e.r, big ? 1.6 : 1);
     popText(e.x, e.y - e.r - 6, (mult > 1 ? `${pts} ` : "+" + pts), mult > 1 ? "#ffd166" : "#ffffff", big ? 34 : mid ? 22 : 18);
 
-    shake = Math.max(shake, big ? 30 : 3 + e.r * 0.18);
-    if (time - lastStop > 0.12) { hitstop = big ? 0.35 : mid ? 0.05 : 0.025; lastStop = time; }
+    shake = Math.max(shake, big ? (e.elite ? 16 : 30) : 3 + e.r * 0.18);
+    if (time - lastStop > 0.12 || big) { hitstop = big ? (e.elite ? 0.15 : 0.35) : mid ? 0.05 : 0.025; lastStop = time; }
     sfx.kill(e.r);
 
+    if (e.elite) {
+      const up = SMALL_UPGRADES[Math.floor(Math.random() * SMALL_UPGRADES.length)];
+      up.apply(player);
+      upgrades.push(up.name);
+      shoutText("UPGRADE: " + up.name.toUpperCase(), "#ffd166", 26);
+      addRipple(player.x, player.y, "#ffd166", 1.5);
+      sfx.power();
+    }
+
     if (e.type === "splitter") {
-      for (let i = 0; i < 3; i++) {
+      for (let i = 0; i < (e.elite ? 5 : 3); i++) {
         const a = rand(0, TAU), m = makeEnemy("mini", e.x, e.y, 0);
         m.vx = Math.cos(a) * 260; m.vy = Math.sin(a) * 260;
         pending.push(m);
       }
     }
-    if (big) {
+    if (e.type === "boss") {
       flash = 0.6; flashColor = "#7cff6b"; glitchT = 0.5;
       ebullets = [];
       dropPickup(e.x - 30, e.y, true); dropPickup(e.x + 30, e.y, true);
       sfx.bossDie();
       shoutText("MEMORY LEAK PATCHED", "#7cff6b", 40);
+      upgradeT = 1.4; // open the upgrade picker after the explosion plays out
+    } else if (e.elite) {
+      dropPickup(e.x, e.y, true);
     } else if (Math.random() < (e.type === "mini" ? 0.02 : 0.065)) {
       dropPickup(e.x, e.y);
     }
@@ -608,6 +755,33 @@
     addRipple(pk.x, pk.y, P.color, 0.8);
     popText(p.x, p.y - 34, P.text, P.color, 16);
     sfx.power();
+  }
+
+  // ================= Boss upgrade picker =================
+  function openUpgrade() {
+    const taken = new Set(upgrades);
+    const pool = BIG_UPGRADES.filter((u) => !(u.id === "tests" && player.autoShield));
+    pool.sort(() => Math.random() - 0.5);
+    upgradeChoices = pool.slice(0, 3);
+    $("cards").innerHTML = upgradeChoices.map((u, i) =>
+      `<button class="card" data-i="${i}"><span class="key">${i + 1}</span><b>${u.name}</b><span>${u.desc}</span>` +
+      `${taken.has(u.name) ? "<em>stacks</em>" : ""}</button>`).join("");
+    for (const b of $("cards").querySelectorAll(".card")) b.onclick = () => chooseUpgrade(+b.dataset.i);
+    mouse.down = false;
+    state = "choosing";
+    show("upgrade");
+  }
+  function chooseUpgrade(i) {
+    const u = upgradeChoices[i];
+    if (!u || state !== "choosing") return;
+    u.apply(player);
+    upgrades.push(u.name);
+    state = "playing";
+    show(null);
+    shoutText("INSTALLED: " + u.name.toUpperCase(), "#7cff6b", 30);
+    addRipple(player.x, player.y, "#7cff6b", 2.5);
+    player.inv = Math.max(player.inv, 1);
+    sfx.combo();
   }
 
   function fireAt(e, speed, src) {
@@ -703,7 +877,20 @@
     flash = Math.max(0, flash - dt * 1.5);
     comboPop = Math.max(0, comboPop - dt * 5);
     if (comboT > 0) { comboT -= dt; if (comboT <= 0) breakCombo(); }
+    beatPulse = Math.max(0, beatPulse - dt * 4);
+    dangerPulse = Math.max(0, dangerPulse - dt * 3);
     const playing = state === "playing";
+
+    if (upgradeT > 0 && playing) { upgradeT -= dt; if (upgradeT <= 0) { openUpgrade(); return; } }
+
+    // how close is the nearest threat? drives the danger beat and the red edge pulse
+    if (playing) {
+      let gap = 1e9;
+      for (const e of enemies) if (e.spawn <= 0 && e.tele <= 0) gap = Math.min(gap, Math.hypot(e.x - player.x, e.y - player.y) - e.r - player.r);
+      for (const b of ebullets) gap = Math.min(gap, (Math.hypot(b.x - player.x, b.y - player.y) - player.r) * 1.5);
+      const target = clamp(1 - gap / 130, 0, 1);
+      danger += (target - danger) * Math.min(1, dt * 8);
+    } else danger = 0;
 
     if (playing) {
       updatePlayer(dt);
@@ -714,7 +901,7 @@
           for (let i = 0; i < group; i++) spawnEnemy(queue.shift());
           spawnT = Math.max(0.35, 1.4 - wave * 0.07);
         }
-      } else if (!enemies.length && !pending.length) {
+      } else if (!enemies.length && !pending.length && upgradeT <= 0) {
         if (!clearing) {
           clearing = true; clearT = 2;
           const bonus = wave * 100;
@@ -749,11 +936,12 @@
       b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
       if (b.life <= 0) continue;
       for (const e of enemies) {
-        if (e.dead || e.spawn > 0 || e.tele > 0) continue;
+        if (e.dead || e.spawn > 0 || e.tele > 0 || (b.hitSet && b.hitSet.has(e))) continue;
         if (Math.hypot(b.x - e.x, b.y - e.y) < e.r + 4) {
           if (!b.hit) { hits++; b.hit = true; }
-          b.life = 0;
           hitEnemy(e, b);
+          if (b.pierce > 0) { b.pierce--; (b.hitSet ||= new Set()).add(e); continue; }
+          b.life = 0;
           break;
         }
       }
@@ -772,7 +960,7 @@
       pk.t += dt; pk.life -= dt;
       if (!playing) continue;
       const dx = player.x - pk.x, dy = player.y - pk.y, d = Math.hypot(dx, dy);
-      if (d < 110) { pk.x += dx / d * 260 * dt; pk.y += dy / d * 260 * dt; }
+      if (d < player.magnet) { pk.x += dx / d * 260 * dt; pk.y += dy / d * 260 * dt; }
       if (d < player.r + 14) { pk.life = 0; collect(pk); }
     }
     pickups = pickups.filter((p) => p.life > 0);
@@ -812,7 +1000,7 @@
   function drawGrid() {
     const G = 48;
     ctx.lineWidth = 1;
-    ctx.strokeStyle = "rgba(55,226,180,0.06)";
+    ctx.strokeStyle = `rgba(55,226,180,${0.06 + beatPulse * 0.07 + (ripples.length ? 0.03 : 0)})`; // grid pulses on the beat
     ctx.beginPath();
     if (!ripples.length) {
       for (let x = 0; x <= W; x += G) { ctx.moveTo(x + 0.5, 0); ctx.lineTo(x + 0.5, H); }
@@ -837,6 +1025,35 @@
       ctx.strokeStyle = r.color; ctx.lineWidth = 2 + 4 * (1 - p);
       ctx.beginPath(); ctx.arc(r.x, r.y, R, 0, TAU); ctx.stroke();
     }
+    // where two ripple wavefronts cross they "crash": a bright splash that throws droplets
+    for (let i = 0; i < ripples.length; i++) for (let j = i + 1; j < ripples.length; j++) {
+      const a = ripples[i], b = ripples[j];
+      const pa = a.t / a.life, pb = b.t / b.life;
+      const Ra = easeOut(pa) * 420 * Math.sqrt(a.s), Rb = easeOut(pb) * 420 * Math.sqrt(b.s);
+      const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
+      if (d < 1 || d > Ra + Rb || d < Math.abs(Ra - Rb)) continue;
+      const along = (d * d + Ra * Ra - Rb * Rb) / (2 * d);
+      const h = Math.sqrt(Math.max(0, Ra * Ra - along * along));
+      const ux = dx / d, uy = dy / d, mx = a.x + ux * along, my = a.y + uy * along;
+      const power = (1 - pa) * (1 - pb) * Math.min(1.5, Math.sqrt(a.s * b.s));
+      if (power < 0.05) continue;
+      for (const sgn of [-1, 1]) {
+        const cx = mx - uy * h * sgn, cy = my + ux * h * sgn;
+        const rad = 10 + 26 * power;
+        const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, rad);
+        g.addColorStop(0, `rgba(255,255,255,${0.75 * power})`);
+        g.addColorStop(0.35, a.color);
+        g.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.globalAlpha = Math.min(1, power * 1.4);
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(cx, cy, rad, 0, TAU); ctx.fill();
+        if (state === "playing" && hitstop <= 0 && Math.random() < power * 0.5) {
+          const ang = rand(0, TAU), sp = rand(60, 200);
+          particles.push({ x: cx, y: cy, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, life: 0.35, max: 0.35, color: Math.random() < 0.5 ? a.color : b.color, size: rand(2, 4) });
+        }
+      }
+    }
+    ctx.globalAlpha = 1;
     for (const r of rings) {
       const p = r.t / r.life, R = r.r0 + (r.r1 - r.r0) * easeOut(p);
       ctx.globalAlpha = 1 - p;
@@ -889,7 +1106,22 @@
     }
     if (e.type === "boss") return drawBoss(e);
     const white = e.flash > 0, col = white ? "#fff" : e.color, head = white ? "#fff" : e.head;
-    const sc = 1 + e.pop * 0.3; // squash-and-pop when hit
+    const sc = 1 + e.pop * (e.elite ? 0.12 : 0.3); // squash-and-pop when hit
+
+    if (e.elite) { // mini-boss: gold aura, spinning dashed ring and a health bar
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.fillStyle = "rgba(255,209,102,0.10)";
+      ctx.beginPath(); ctx.arc(e.x, e.y, e.r * 1.7, 0, TAU); ctx.fill();
+      ctx.globalCompositeOperation = "source-over";
+      ctx.strokeStyle = "#ffd166"; ctx.lineWidth = 2; ctx.setLineDash([6, 6]); ctx.lineDashOffset = -time * 30;
+      ctx.beginPath(); ctx.arc(e.x, e.y, e.r * 1.45, 0, TAU); ctx.stroke();
+      ctx.setLineDash([]);
+      const bw = e.r * 2.4;
+      ctx.fillStyle = "rgba(255,255,255,.12)"; ctx.fillRect(e.x - bw / 2, e.y - e.r * 1.9, bw, 4);
+      ctx.fillStyle = "#ffd166"; ctx.fillRect(e.x - bw / 2, e.y - e.r * 1.9, bw * Math.max(0, e.hp / e.maxHp), 4);
+      ctx.restore();
+    }
 
     if (e.type === "blinker") {
       if (e.tele > 0) { // telegraph where it will teleport
@@ -968,7 +1200,7 @@
     }
     if (p.dashCD > 0) { // dash recharge arc
       ctx.strokeStyle = "rgba(55,226,180,.5)"; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(p.x, p.y, 32, -Math.PI / 2, -Math.PI / 2 + TAU * (1 - p.dashCD / 0.9)); ctx.stroke();
+      ctx.beginPath(); ctx.arc(p.x, p.y, 32, -Math.PI / 2, -Math.PI / 2 + TAU * (1 - p.dashCD / p.dashMax)); ctx.stroke();
     }
     if (p.inv > 0 && p.dashT <= 0 && Math.floor(time * 20) % 2 === 0) return;
     drawCursor(p.x, p.y, p.ang);
@@ -1022,9 +1254,22 @@
       ctx.fillStyle = "#7cff6b"; ctx.fillRect(bx, 62, bw * Math.max(0, boss.hp / boss.maxHp), 8);
     }
 
-    // best (left of the buttons)
+    // best + tempo (left of the buttons)
     ctx.textAlign = "right"; ctx.font = "12px Consolas, monospace"; ctx.fillStyle = "#8b96ad";
-    ctx.fillText("BEST " + fmt(Math.max(best, score)), W - 108, 24);
+    ctx.fillText("BEST " + fmt(Math.max(best, score)), W - 108, 18);
+    ctx.fillStyle = `rgba(255,209,102,${0.55 + beatPulse * 0.45})`;
+    ctx.fillText("♪ " + bpm() + " BPM", W - 108, 34);
+
+    // permanent upgrades, bottom right
+    if (upgrades.length) {
+      ctx.textAlign = "right"; ctx.textBaseline = "alphabetic"; ctx.font = "11px Consolas, monospace";
+      const shown = upgrades.slice(-6);
+      shown.forEach((u, i) => {
+        ctx.fillStyle = BIG_UPGRADES.some((b) => b.name === u) ? "#7cff6b" : "#ffd166";
+        ctx.fillText(u, W - 20, H - 20 - (shown.length - 1 - i) * 15 - (isTouch ? 110 : 0));
+      });
+      ctx.textBaseline = "top";
+    }
 
     // osu-style combo counter, bottom left
     ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
@@ -1037,7 +1282,7 @@
       ctx.font = "12px Consolas, monospace"; ctx.fillStyle = "#8b96ad";
       ctx.fillText(m > 1 ? `x${m.toFixed(1)} SCORE` : "COMBO", 20, H - 62);
       ctx.fillStyle = "rgba(255,255,255,.1)"; ctx.fillRect(110, H - 71, 80, 4);
-      ctx.fillStyle = "#ffd166"; ctx.fillRect(110, H - 71, 80 * (comboT / 2.5), 4);
+      ctx.fillStyle = "#ffd166"; ctx.fillRect(110, H - 71, 80 * (comboT / player.comboWin), 4);
     }
     // integrity
     ctx.font = "12px Consolas, monospace"; ctx.fillStyle = "#8b96ad";
@@ -1100,7 +1345,7 @@
     }
     ctx.globalCompositeOperation = "source-over";
 
-    if (state === "playing" || state === "paused") drawPlayer();
+    if (state === "playing" || state === "paused" || state === "choosing") drawPlayer();
 
     for (const p of particles) {
       ctx.globalAlpha = Math.max(0, p.life / p.max);
@@ -1132,7 +1377,16 @@
 
     if (flash > 0) { ctx.globalAlpha = flash * 0.35; ctx.fillStyle = flashColor; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
 
-    if (state === "playing" || state === "paused") {
+    // danger: red edges that throb with the extra heartbeat
+    if (danger > 0.05 && state === "playing") {
+      const a = danger * (0.25 + dangerPulse * 0.35);
+      const g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.75);
+      g.addColorStop(0, "rgba(255,42,109,0)");
+      g.addColorStop(1, `rgba(255,42,109,${a})`);
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    }
+
+    if (state === "playing" || state === "paused" || state === "choosing") {
       drawHUD();
       drawSticks();
       if (banner) {
@@ -1154,7 +1408,7 @@
   function loop(now) {
     const dt = Math.min(0.033, (now - last) / 1000);
     last = now;
-    if (state !== "paused") update(dt);
+    if (state !== "paused" && state !== "choosing") update(dt);
     render();
     requestAnimationFrame(loop);
   }
