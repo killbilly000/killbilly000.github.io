@@ -838,11 +838,16 @@
         const along = p.vx * ux + p.vy * uy;
         let sx = p.vx - ux * along, sy = p.vy - uy * along;           // sideways slip
         const target = speed * inp;
-        const accel = along < target ? (along < 0 ? 16 : 10) : 4;     // reversing bites harder
-        const na = along + (target - along) * Math.min(1, dt * accel);
-        const grip = Math.exp(-dt * 6.5);                              // how long the slide lasts
+        const accel = along < target ? (along < -80 ? 14 : 7) : 3;    // a full reverse still bites hard
+        let na = along + (target - along) * Math.min(1, dt * accel);
+        // low grip: sideways momentum survives turns, so you swing out in an arc...
+        const slip0 = Math.hypot(sx, sy), grip = Math.exp(-dt * 2.6);
         sx *= grip; sy *= grip;
+        // ...and some of the speed you lose sideways is fed forward, so you carry speed through the corner
+        if (along > -80) na += slip0 * (1 - grip) * 0.55;
         p.vx = ux * na + sx; p.vy = uy * na + sy;
+        const tot = Math.hypot(p.vx, p.vy), cap = speed * 1.3;
+        if (tot > cap) { p.vx *= cap / tot; p.vy *= cap / tot; }
         p.slip = Math.hypot(sx, sy);
       } else {
         const f = Math.exp(-dt * 5.5);
