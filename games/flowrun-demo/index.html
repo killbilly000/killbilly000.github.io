@@ -1985,15 +1985,29 @@ function render(dt) {
   } else {
     if (!locked() && hs > 4 && clock - lastMouse > 1) { let d = p.facing - camYaw; d = Math.atan2(Math.sin(d), Math.cos(d)); camYaw += d * (1 - Math.exp(-dt * 1.6)); }
     const fk = 1 - Math.exp(-dt * 12);
+    if (Math.abs(tg.x - p.x) + Math.abs(tg.y - p.y - 1.4) + Math.abs(tg.z - p.z) > 6) tg.set(p.x, p.y + 1.4, p.z); // respawn / reset: jump straight there instead of trailing through the ground
     tg.x = lerp(tg.x, p.x, fk); tg.z = lerp(tg.z, p.z, fk); tg.y = lerp(tg.y, p.y + (p.slideT > 0 ? 0.9 : 1.4), 1 - Math.exp(-dt * 6));
     const dist = 5.6 + clamp(hs - RUN, 0, 20) * 0.08 + (p.gliding ? 1 : 0);
-    camera.position.set(tg.x + Math.sin(camYaw) * Math.cos(camPitch) * dist, tg.y + Math.sin(camPitch) * dist, tg.z + Math.cos(camYaw) * Math.cos(camPitch) * dist);
+    // camera collision: if a wall, roof or anything else is between Wick and where the camera wants to be, the camera
+    // moves in front of it. It snaps in at once (never a frame inside a building) and eases back out once the view is clear.
+    // Backed right up against a wall, there's no room behind: the camera rises over Wick's head and looks down instead
+    // (it tries a little higher, then higher again, and eases back down once there's room).
+    const dirAt = (pt) => _camDir.set(Math.sin(camYaw) * Math.cos(pt), Math.sin(pt), Math.cos(camYaw) * Math.cos(pt));
+    let lift = 0;
+    for (const L of [0, 0.45, 0.9]) { lift = L; if (camRayHit(tg, dirAt(Math.min(1.35, camPitch + L)), dist) > 2.2) break; }
+    render.camLift = render.camLift === undefined ? lift : lerp(render.camLift, lift, 1 - Math.exp(-dt * (lift > render.camLift ? 14 : 3)));
+    const cdir = dirAt(Math.min(1.35, camPitch + render.camLift));
+    const want = Math.min(dist, Math.max(0.3, camRayHit(tg, cdir, dist) - 0.3));
+    render.camD = render.camD === undefined || want < render.camD ? want : lerp(render.camD, want, 1 - Math.exp(-dt * 4));
+    camera.position.copy(tg).addScaledVector(cdir, render.camD);
+    _camSafe.copy(camera.position); // a spot the collision check says is clear
     camera.position.y = Math.max(camera.position.y, p.y + 0.4);
     camShake = Math.max(0, camShake - dt * 2);
     camera.position.x += (Math.random() - 0.5) * camShake; camera.position.y += (Math.random() - 0.5) * camShake;
     // landing dip: the camera sinks with the impact and springs back (exact critically damped spring, any frame rate)
     { const w = 9, st = Math.min(dt, 0.05), e = Math.exp(-w * st), j = (camDipV + w * camDip) * st; camDip = (camDip + j) * e; camDipV = (camDipV - w * j) * e; }
     camera.position.y += camDip;
+    if (camInside(camera.position)) camera.position.copy(_camSafe); // shake / landing dip / floor lift never push it into a building
     camera.lookAt(tg.x, tg.y + 0.3 + camDip * 0.6, tg.z);
     // camera roll: banks into fast turns (more the faster you go), tilts away from the wall on a wall run,
     // and leans into the circle on a tail swing. Smoothed so it never jitters.
@@ -2055,6 +2069,30 @@ function render(dt) {
   setHud("flowbar", Math.min(100, p.combo * 5), (e, v) => e.style.width = v + "%");
   setHud("glidebar", Math.round(p.glide / GLIDE_MAX * 200) / 2, (e, v) => e.style.width = v + "%");
   if (Q.bloom) composer.render(); else renderer.render(scene, camera);
+}
+// how far a ray from o along unit direction d gets (up to max) before hitting a block (padded a little, so the camera
+// never sits right against a surface) or going under a sloped roof / ramp
+const _camDir = new THREE.Vector3(), _camSafe = new THREE.Vector3(), CAM_PAD = 0.2;
+const camInside = (c) => boxes.some((b) => c.x > b.x0 - 0.05 && c.x < b.x1 + 0.05 && c.y > b.y0 - 0.05 && c.y < b.y1 + 0.05 && c.z > b.z0 - 0.05 && c.z < b.z1 + 0.05);
+function camRayHit(o, d, max) {
+  let best = max;
+  for (const b of boxes) {
+    let t0 = 0, t1 = best, ok = true;
+    for (const [lo, hi, oa, da] of [[b.x0, b.x1, o.x, d.x], [b.y0, b.y1, o.y, d.y], [b.z0, b.z1, o.z, d.z]]) {
+      const l = lo - CAM_PAD, h = hi + CAM_PAD;
+      if (Math.abs(da) < 1e-6) { if (oa < l || oa > h) { ok = false; break; } continue; }
+      let ta = (l - oa) / da, tb = (h - oa) / da; if (ta > tb) { const s = ta; ta = tb; tb = s; }
+      if (ta > t0) t0 = ta; if (tb < t1) t1 = tb; if (t0 > t1) { ok = false; break; }
+    }
+    if (ok && t0 < best) best = t0;
+  }
+  if (ramps.length) for (let s = 1; s <= 12; s++) { // sloped surfaces: step along the ray and stop where it would go under one
+    const t = best * s / 12, x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t;
+    let under = false;
+    for (const r of ramps) if (x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1 && y < rampH(r, x, z) + CAM_PAD && y > r.base - 1) { under = true; break; }
+    if (under) { best = best * (s - 1) / 12; break; }
+  }
+  return best;
 }
 camera.position.set(0, 3, 14);
 // shader warm-up: the browser builds each shader the first time something new is drawn (the swing lash, shock ring,
