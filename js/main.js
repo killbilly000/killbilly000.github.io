@@ -17,6 +17,7 @@ document.documentElement.classList.add("js");
         <div class="chips">${(g.tags || []).map((t) => `<span class="chip">${esc(t)}</span>`).join("")}</div>
         <div class="links">
           <a class="btn primary" href="${esc(g.play)}">Play</a>
+          ${g.caseStudy ? `<a class="btn" href="${esc(g.caseStudy)}">Case study</a>` : ""}
           ${g.source ? `<a class="btn" href="${esc(g.source)}" target="_blank" rel="noopener">Source</a>` : ""}
         </div>
       </div>`;

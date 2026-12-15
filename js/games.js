@@ -1,12 +1,14 @@
 // Your game list. Add one entry per game. Each game lives in its own folder under /games.
-// Example entry:
-// {
-//   title: "Neon Dodger",
-//   description: "Arcade survival: dodge waves of lasers that speed up every 10 seconds.",
-//   emoji: "🚀",                       // shown if there is no thumbnail
-//   thumbnail: "games/neon-dodger/thumb.png", // optional
-//   tags: ["JavaScript", "Canvas", "Arcade"],
-//   play: "games/neon-dodger/",
-//   source: "https://github.com/killbilly000/killbilly000.github.io/tree/main/games/neon-dodger"
-// }
-window.GAMES = [];
+// Fields: title, description, emoji (fallback), thumbnail, tags, play, caseStudy (optional), source
+window.GAMES = [
+  {
+    title: "Glitch Hunter",
+    description: "A rhythm-driven arena shooter with a QA twist: you're the tester, the bugs are literal bugs. Drift, dash and parry to a boom-bap beat that speeds up as you survive.",
+    emoji: "🐞",
+    thumbnail: "games/glitch-hunter/thumb.png",
+    tags: ["JavaScript", "Canvas", "Web Audio", "Directed AI build"],
+    play: "games/glitch-hunter/",
+    caseStudy: "games/glitch-hunter/case-study.html",
+    source: "https://github.com/killbilly000/killbilly000.github.io/tree/main/games/glitch-hunter",
+  },
+];

@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Glitch Hunter: How I Built It | Damien Sokos</title>
+<meta name="description" content="Case study: how Damien Sokos directed an AI coding agent to design, playtest, QA and ship a browser game, iteration by iteration, with Git.">
+<style>
+  :root { --bg: #070a12; --panel: #0d1322; --line: rgba(255,255,255,.09); --text: #e6ebf5; --muted: #a3adc2; --dim: #6d7890;
+    --accent: #37e2b4; --accent2: #7c6cff; --gold: #ffd166; --red: #ff2a6d; --cyan: #4cc9f0;
+    --mono: Consolas, "JetBrains Mono", ui-monospace, monospace; --sans: "Segoe UI", system-ui, -apple-system, sans-serif; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body { background: var(--bg); color: var(--text); font: 17px/1.65 var(--sans); }
+  body::before { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: -1;
+    background: radial-gradient(900px 500px at 85% -10%, rgba(124,108,255,.16), transparent 60%),
+                radial-gradient(800px 500px at -10% 30%, rgba(55,226,180,.10), transparent 60%),
+                linear-gradient(rgba(55,226,180,.035) 1px, transparent 1px) 0 0 / 48px 48px,
+                linear-gradient(90deg, rgba(55,226,180,.035) 1px, transparent 1px) 0 0 / 48px 48px; }
+  a { color: var(--accent); }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 0 24px; }
+  nav { display: flex; justify-content: space-between; align-items: center; padding: 22px 0; font: 14px var(--mono); }
+  nav a { color: var(--muted); text-decoration: none; } nav a:hover { color: var(--text); }
+  .eyebrow { font: 700 13px var(--mono); color: var(--accent); letter-spacing: .18em; text-transform: uppercase; }
+  h1 { font-size: clamp(38px, 6vw, 64px); line-height: 1.05; letter-spacing: -.02em; margin: 14px 0 18px; }
+  h1 em { font-style: normal; background: linear-gradient(90deg, var(--accent), var(--accent2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  h2 { font-size: clamp(26px, 3.4vw, 36px); letter-spacing: -.01em; margin-bottom: 10px; }
+  h3 { font-size: 19px; margin-bottom: 6px; }
+  .lede { font-size: 20px; color: var(--muted); max-width: 720px; }
+  section { padding: 64px 0 8px; }
+  .sub { color: var(--muted); max-width: 720px; margin-bottom: 28px; }
+  .btns { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 28px; }
+  .btn { font: 700 15px var(--mono); padding: 13px 22px; border-radius: 10px; text-decoration: none; border: 1px solid var(--line); color: var(--text); transition: transform .15s, border-color .15s; }
+  .btn:hover { transform: translateY(-2px); border-color: var(--accent); }
+  .btn.primary { background: var(--accent); color: #04130e; border-color: var(--accent); }
+
+  .hero-shot { margin-top: 40px; border-radius: 16px; overflow: hidden; border: 1px solid var(--line); box-shadow: 0 30px 80px rgba(0,0,0,.5); }
+  .hero-shot img { display: block; width: 100%; }
+
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; margin-top: 34px; }
+  .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
+  .stat b { display: block; font: 900 34px var(--mono); color: var(--text); }
+  .stat span { color: var(--muted); font-size: 14px; }
+
+  .roles { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .role { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 22px; }
+  .role.me { border-color: rgba(55,226,180,.45); }
+  .role h3 { display: flex; align-items: center; gap: 10px; }
+  .role ul { margin: 10px 0 0 18px; color: var(--muted); display: grid; gap: 6px; }
+  .pill { font: 700 11px var(--mono); padding: 3px 8px; border-radius: 999px; background: rgba(55,226,180,.15); color: var(--accent); letter-spacing: .08em; }
+  .pill.ai { background: rgba(124,108,255,.18); color: #b8afff; }
+
+  /* iteration loop */
+  .loop { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; position: relative; }
+  .loop div { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px 12px; text-align: center; position: relative; }
+  .loop div:not(:last-child)::after { content: "\2192"; position: absolute; right: -11px; top: 50%; transform: translateY(-50%); color: var(--accent); font-weight: 900; z-index: 1; }
+  .loop b { display: block; font: 900 13px var(--mono); color: var(--accent); letter-spacing: .1em; margin-bottom: 4px; }
+  .loop span { font-size: 14px; color: var(--muted); line-height: 1.4; display: block; }
+  .loopnote { font: 13px var(--mono); color: var(--dim); text-align: center; margin-top: 10px; }
+
+  /* timeline */
+  .tl { position: relative; margin-left: 10px; border-left: 2px solid rgba(55,226,180,.25); }
+  .ti { position: relative; padding: 0 0 30px 28px; }
+  .ti::before { content: ""; position: absolute; left: -8px; top: 6px; width: 14px; height: 14px; border-radius: 50%; background: var(--bg); border: 3px solid var(--accent); }
+  .ti .v { font: 700 12px var(--mono); color: var(--accent); letter-spacing: .1em; }
+  .ti q { display: block; margin: 8px 0; padding: 10px 14px; border-left: 3px solid var(--gold); background: rgba(255,209,102,.06); border-radius: 0 8px 8px 0; color: #f1e6c8; font-style: italic; quotes: none; }
+  .ti p { color: var(--muted); }
+  .ti .did { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px; }
+  .ti .did span { font: 12px var(--mono); padding: 3px 8px; border: 1px solid var(--line); border-radius: 6px; color: var(--text); background: rgba(255,255,255,.03); }
+
+  /* bug reports */
+  .bugs { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 16px; }
+  .bug { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .bug header { display: flex; justify-content: space-between; padding: 9px 14px; font: 700 12px var(--mono); letter-spacing: .06em; background: rgba(255,42,109,.14); color: #ff8fab; }
+  .bug header .ok { color: #7cff6b; }
+  .bug .b { padding: 14px; font-size: 15px; display: grid; gap: 6px; }
+  .bug .k { font: 12px var(--mono); color: var(--dim); text-transform: uppercase; letter-spacing: .08em; }
+  .bug .b p { color: var(--muted); }
+
+  /* tables */
+  table { width: 100%; border-collapse: collapse; font: 14px var(--mono); background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  th, td { padding: 10px 14px; text-align: left; border-bottom: 1px solid var(--line); }
+  th { color: var(--dim); font-weight: 700; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; }
+  td.n { text-align: right; }
+  tr:last-child td { border-bottom: 0; }
+  .good { color: #7cff6b; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 22px; }
+  .card p { color: var(--muted); }
+  .card h3 + p { margin-top: 4px; }
+
+  /* commit log */
+  .log { background: #05080f; border: 1px solid var(--line); border-radius: 12px; padding: 18px; font: 13.5px/1.9 var(--mono); overflow-x: auto; }
+  .log div { white-space: nowrap; }
+  .log .h { color: var(--gold); margin-right: 10px; }
+  .log .m { color: #cfd6e4; }
+
+  .stack { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .stack span { font: 13px var(--mono); padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); }
+
+  .closing { margin: 70px 0 40px; padding: 36px; border-radius: 18px; border: 1px solid rgba(55,226,180,.35);
+    background: linear-gradient(135deg, rgba(55,226,180,.10), rgba(124,108,255,.10)); }
+  .closing p { color: var(--muted); max-width: 720px; margin-top: 8px; }
+  footer { padding: 30px 0 50px; color: var(--dim); font: 13px var(--mono); text-align: center; }
+
+  @media (max-width: 760px) {
+    .roles, .grid2 { grid-template-columns: 1fr; }
+    .loop { grid-template-columns: 1fr; }
+    .loop div:not(:last-child)::after { content: "\2193"; right: 50%; top: auto; bottom: -15px; transform: translateX(50%); }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav><a href="../../">&larr; Damien Sokos &middot; Portfolio</a><a href="./">Play the game &rarr;</a></nav>
+
+  <header>
+    <p class="eyebrow">Case study &middot; Glitch Hunter</p>
+    <h1>I directed an AI agent to build a game, <em>then QA'd it like a product.</em></h1>
+    <p class="lede">Glitch Hunter is a rhythm-driven arena shooter where you play the QA tester and the bugs are literal bugs. I made the design calls, playtested every build, wrote the feedback, and shipped it with Git. The code was written by Claude Code, an AI coding agent, working from my direction.</p>
+    <div class="btns">
+      <a class="btn primary" href="./">&#9654; Play Glitch Hunter</a>
+      <a class="btn" href="https://github.com/killbilly000/killbilly000.github.io/commits/main" target="_blank" rel="noopener">See the commit history</a>
+    </div>
+    <div class="hero-shot"><img src="thumb.png" alt="Glitch Hunter gameplay: the player's cursor fighting bugs with ripples and a combo counter"></div>
+    <div class="stats">
+      <div class="stat"><b>1 day</b><span>from first commit to shipped game</span></div>
+      <div class="stat"><b>10+</b><span>playtest-and-feedback rounds</span></div>
+      <div class="stat"><b>0</b><span>image or audio files: art and music are generated in code</span></div>
+      <div class="stat"><b>~2,200</b><span>lines of reviewed JavaScript, no libraries</span></div>
+    </div>
+  </header>
+
+  <section>
+    <p class="eyebrow">Why this project</p>
+    <h2>The same loop as QA and AI training, applied to an agent</h2>
+    <p class="sub">My background is in game QA and AI training: judging output against what was asked, spotting what is wrong, and writing feedback precise enough to fix it. Directing a coding agent uses exactly that skill. A vague note gets a vague result. A specific one (what felt wrong, when, and what it should feel like) gets a fix you can test. This game is the proof.</p>
+    <div class="roles">
+      <div class="role me">
+        <h3><span class="pill">ME</span> Director, playtester, QA</h3>
+        <ul>
+          <li>Set the concept, theme and feel targets</li>
+          <li>Playtested every build and wrote the feedback</li>
+          <li>Decided which ideas went in and which didn't</li>
+          <li>Caught issues the automated tests missed</li>
+          <li>Approved every release before it went live</li>
+        </ul>
+      </div>
+      <div class="role">
+        <h3><span class="pill ai">AI</span> Claude Code, the builder</h3>
+        <ul>
+          <li>Turned my direction into working code</li>
+          <li>Proposed ideas for me to accept or reject</li>
+          <li>Ran automated smoke tests and profiling</li>
+          <li>Committed each milestone to Git</li>
+          <li>Reported what it could not verify itself</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <p class="eyebrow">Process</p>
+    <h2>Build in milestones, never in one big drop</h2>
+    <p class="sub">Early on, the agent started building the whole game in one go. I stopped it and changed the process: one milestone at a time, and nothing moves forward until I've played it. Every feature below went through this loop.</p>
+    <div class="loop">
+      <div><b>DIRECT</b><span>I describe the goal and the feel I want</span></div>
+      <div><b>BUILD</b><span>The agent implements one milestone</span></div>
+      <div><b>VERIFY</b><span>Automated bot tests for crashes and logic</span></div>
+      <div><b>PLAYTEST</b><span>I play it and judge the feel</span></div>
+      <div><b>COMMIT</b><span>A Git commit records each step</span></div>
+    </div>
+    <p class="loopnote">&#8634; feedback goes back to step one, and only builds I've approved get pushed live</p>
+  </section>
+
+  <section>
+    <p class="eyebrow">Iterations</p>
+    <h2>How my feedback shaped the game</h2>
+    <p class="sub">These are the real notes from playtesting (lightly trimmed) and what each one changed.</p>
+    <div class="tl">
+      <div class="ti"><span class="v">MILESTONE 1 &middot; CORE LOOP</span>
+        <h3>Move, aim, shoot, survive</h3>
+        <p>A playable core first: the mouse cursor is your ship, bugs crawl in from the edges, waves escalate, and getting hit ends the run.</p>
+      </div>
+      <div class="ti"><span class="v">FEEDBACK &rarr; GAME FEEL</span>
+        <q>I'd like the landing of the shots to feel more fun... almost like osu!, where a kill makes a rippling effect.</q>
+        <p>Hits got impact: hit-stop (a split-second freeze), screen shake, sparks, and kill ripples that ring out and bend the background grid.</p>
+        <div class="did"><span>hit-stop</span><span>screen shake</span><span>grid-warp ripples</span></div>
+      </div>
+      <div class="ti"><span class="v">MILESTONES 2 &ndash; 4 &middot; CONTENT</span>
+        <h3>New bugs, a boss, power-ups, sound</h3>
+        <p>Splitters that burst into larvae, teleporting Glitches, acid-spitting Spitters, a Memory Leak boss that grows while it lives, power-up "patches", and a game-over screen written as a bug report.</p>
+      </div>
+      <div class="ti"><span class="v">FEEDBACK &rarr; RHYTHM</span>
+        <q>Make it more rhythmic: the music gets faster as difficulty rises, and when bugs get close you hear an extra beat. I want the ripples to crash into each other like waves.</q>
+        <p>The music speeds up each wave. A heartbeat layer fades in as bugs close in, and ripples now collide and throw sparks where they cross.</p>
+        <div class="did"><span>BPM scales with difficulty</span><span>danger heartbeat</span><span>ripple collisions</span></div>
+      </div>
+      <div class="ti"><span class="v">FEEDBACK &rarr; MUSIC DIRECTION</span>
+        <q>Less retro arcade, more retro hip-hop. A boom-bap beat with real oomph.</q>
+        <p>The music was rewritten as a swung boom-bap loop: deep kick, 808-style bass, dusty chords and chip-style arpeggios, all synthesized live in the browser.</p>
+      </div>
+      <div class="ti"><span class="v">FEATURE SPEC &rarr; PARRY</span>
+        <q>Right-click parries, bullets only, in a small window. It sends the shot back to whatever fired it, with a 3-second cooldown. The cursor shines when it's ready and charges up visibly when it isn't.</q>
+        <p>Built exactly to spec, with a parry sound tuned to the chord the music is playing at that moment.</p>
+      </div>
+      <div class="ti"><span class="v">FEEDBACK &rarr; FAIRNESS</span>
+        <q>I don't like that combos get lost between waves. The player shouldn't be punished for that.</q>
+        <p>The combo now pauses between waves. At the end of each wave, your combo flies into a stamped S/A/B/C rank and multiplies the bonus. I also chose fever mode, mini-boss variants for every bug type, and 15 upgrades with icons.</p>
+        <div class="did"><span>combo carry-over</span><span>rank stamp</span><span>fever mode</span><span>roguelite upgrades</span></div>
+      </div>
+      <div class="ti"><span class="v">FEEDBACK &rarr; MOVEMENT (3 ROUNDS)</span>
+        <q>Less ice skating, more controlled drifting.</q>
+        <q>I only feel the drift when I stop. I want to feel it when I turn, like I'm drifting around enemies.</q>
+        <q>Now the dash feels underwhelming. Dashing out of a drift should feel really good, like a speed boost.</q>
+        <p>Three rounds of tuning: looser grip so turns swing out and keep their speed, then a dash that leaves you boosted, plus a bigger "DRIFT BOOST" when you dash mid-slide.</p>
+      </div>
+      <div class="ti"><span class="v">POLISH</span>
+        <q>Teach the game as you play, not with an obvious tutorial. And make the sound satisfying.</q>
+        <p>Small tips appear next to you the first time something matters, and tick themselves off once you've done it. Every sound effect is tuned to the song, so a kill streak plays a rising melody.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <p class="eyebrow">QA</p>
+    <h2>Testing it like a real product</h2>
+    <p class="sub">Feel is judged by a human; crashes and math are checked by machines. We used both: automated checks for what can be measured, and my playtests for what can't.</p>
+    <div class="grid2">
+      <div class="card">
+        <h3>Automated playtest bot</h3>
+        <p>A test script that aims and fires on its own, with damage turned off, so whole runs can be played in seconds: every wave, the boss fight, the upgrade picker, and runs with many upgrades stacked. It checks for errors and confirms the systems behave as designed.</p>
+      </div>
+      <div class="card">
+        <h3>Numbers before feel</h3>
+        <p>Before I playtested the drift, the movement physics were simulated for a 90&deg; turn to check the promises: full speed kept through the corner, about half a second of slide, and a small speed boost coming out.</p>
+      </div>
+    </div>
+    <h3 style="margin:32px 0 12px">Late-wave performance check</h3>
+    <table>
+      <tr><th>Waves</th><th>Peak bugs</th><th>Peak particles</th><th class="n">Avg frame</th><th class="n">95th pct.</th></tr>
+      <tr><td>8 &rarr; 9</td><td>13</td><td>520</td><td class="n">1.5 ms</td><td class="n">2.5 ms</td></tr>
+      <tr><td>10 &rarr; 11 (boss)</td><td>13</td><td>451</td><td class="n">1.0 ms</td><td class="n">2.3 ms</td></tr>
+      <tr><td>13 &rarr; 14</td><td>20</td><td>439</td><td class="n">1.8 ms</td><td class="n">3.1 ms</td></tr>
+      <tr><td>16 &rarr; 17</td><td>27</td><td>969 &rarr; capped at 650</td><td class="n">2.1 ms</td><td class="n">3.6 ms</td></tr>
+    </table>
+    <p class="sub" style="margin-top:10px;font-size:14px">A smooth 60 fps allows 16.7 ms per frame. Measured with nine stacked upgrades for the heaviest load. Late waves also got slightly tougher bugs, so stacked upgrades don't flatten the difficulty.</p>
+
+    <h3 style="margin:32px 0 12px">Bugs found and fixed</h3>
+    <div class="bugs">
+      <div class="bug"><header><span>GH-01 &middot; VISUAL</span><span class="ok">FIXED</span></header>
+        <div class="b"><span class="k">Found by: visual check</span><p>The cursor's arrow didn't point where you were aiming. Fixed the rotation math and confirmed it visually.</p></div></div>
+      <div class="bug"><header><span>GH-02 &middot; STATE</span><span class="ok">FIXED</span></header>
+        <div class="b"><span class="k">Found by: code review</span><p>Ripple collision sparks kept spawning while the game was paused. They're now limited to live gameplay.</p></div></div>
+      <div class="bug"><header><span>GH-03 &middot; SCORING</span><span class="ok">FIXED</span></header>
+        <div class="b"><span class="k">Found by: bot run</span><p>Accuracy counted every pellet of a spread shot, plus shots fired at an empty screen, so multishot upgrades unfairly lowered your rank. It now counts each volley once, and only when there's something to hit.</p></div></div>
+      <div class="bug"><header><span>GH-04 &middot; PROCESS</span><span class="ok">FIXED</span></header>
+        <div class="b"><span class="k">Found by: me, playtesting</span><p>"Why do I keep getting auto-aim?" The test bot had been left running in the same browser tab I was playing in. We found the cause, stopped the bot, and changed the process so tests always run in their own tab.</p></div></div>
+      <div class="bug"><header><span>GH-05 &middot; LAYOUT</span><span class="ok">FIXED</span></header>
+        <div class="b"><span class="k">Found by: screenshot review</span><p>On the new start-screen key guide, the W, A, S and D keys rendered out of order because of how the grid placed them. Each key now has a fixed position.</p></div></div>
+      <div class="bug"><header><span>GH-06 &middot; UX</span><span class="ok">FIXED</span></header>
+        <div class="b"><span class="k">Found by: screenshot review</span><p>A tip popped up on top of the wave banner, so both were hard to read. Tips now wait until the banner is gone.</p></div></div>
+    </div>
+  </section>
+
+  <section>
+    <p class="eyebrow">Version control</p>
+    <h2>Every step is in Git</h2>
+    <p class="sub">Each milestone and feedback round is its own commit with a clear message, so the history reads like a changelog. Builds stayed local until I approved them, then went live on GitHub Pages.</p>
+    <div class="log">
+      <div><span class="h">9f0d0ad</span><span class="m">Glitch Hunter milestone 1: movement, shooting, crawlers, waves, game over</span></div>
+      <div><span class="h">2f043fb</span><span class="m">Glitch Hunter milestones 2-4: new bugs, boss, power-ups, sound, osu-style kill ripples, dash, bug report screen</span></div>
+      <div><span class="h">bd03c42</span><span class="m">Glitch Hunter 0.5: boom-bap music that speeds up, danger beat, crashing ripples, mini-bosses, boss upgrades</span></div>
+      <div><span class="h">9555281</span><span class="m">Glitch Hunter: right-click parry that reflects shots back at the shooter</span></div>
+      <div><span class="h">c7b0f77</span><span class="m">Glitch Hunter 0.6: wave ranks with combo merge, combo carry-over, fever mode, corrupted tiles, mini-boss variants...</span></div>
+      <div><span class="h">fa44e0b</span><span class="m">Glitch Hunter: big key-cap controls guide on the start screen</span></div>
+      <div><span class="h">f640f06</span><span class="m">Glitch Hunter: faster controlled-drift movement with momentum streak and drift marks</span></div>
+      <div><span class="h">ce0e3fd</span><span class="m">Glitch Hunter: looser grip so turns drift and carry speed</span></div>
+      <div><span class="h">cd99405</span><span class="m">Glitch Hunter: dash boost, bigger drift-dash boost with afterimages and speed lines</span></div>
+      <div><span class="h">325c770</span><span class="m">Glitch Hunter: musical sound redesign with mix buses, ducking and panning; learn-as-you-play tips...</span></div>
+    </div>
+  </section>
+
+  <section>
+    <p class="eyebrow">Under the hood</p>
+    <h2>Small footprint, a lot going on</h2>
+    <div class="grid2">
+      <div class="card"><h3>Music made in code</h3><p>No audio files. A step sequencer schedules a swung boom-bap beat live in the browser. The tempo follows the difficulty, and a fever layer kicks in on long combos. Sound effects are tuned to the current chord and panned to where they happen on screen.</p></div>
+      <div class="card"><h3>Hand-drawn visuals</h3><p>Everything on screen, from the bugs to the ripples, is drawn frame by frame on an HTML canvas. Each run gets a random background theme.</p></div>
+    </div>
+    <div class="stack"><span>JavaScript</span><span>HTML5 Canvas</span><span>Web Audio API</span><span>Git</span><span>GitHub Pages</span><span>Claude Code</span></div>
+  </section>
+
+  <div class="closing">
+    <p class="eyebrow">What this shows</p>
+    <h2>I can get high-quality work out of an AI, and prove it's right.</h2>
+    <p>Clear direction, honest playtesting, specific feedback, testing in layers, and clean version control. These are the skills that make AI output good enough to ship, and they're the skills I bring to AI training and evaluation work.</p>
+    <div class="btns">
+      <a class="btn primary" href="./">&#9654; Play it now</a>
+      <a class="btn" href="../../#contact">Get in touch</a>
+    </div>
+  </div>
+  <footer>Glitch Hunter &middot; directed &amp; playtested by Damien Sokos &middot; built with Claude Code &middot; versioned with Git</footer>
+</div>
+</body>
+</html>
