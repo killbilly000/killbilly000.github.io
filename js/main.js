@@ -46,16 +46,6 @@ const io = new IntersectionObserver((entries) => {
 }, { threshold: 0.12 });
 document.querySelectorAll(".section").forEach((s) => io.observe(s));
 
-document.querySelectorAll("[data-count]").forEach((el) => {
-  const target = +el.dataset.count, suffix = el.dataset.suffix || "";
-  if (reduceMotion) { el.textContent = target + suffix; return; }
-  const start = performance.now(), dur = 1400;
-  (function tick(now) {
-    const p = Math.min((now - start) / dur, 1);
-    el.textContent = Math.round(target * (1 - Math.pow(1 - p, 3))) + suffix;
-    if (p < 1) requestAnimationFrame(tick);
-  })(start);
-});
 
 // ---- Background: drifting node network that reacts to the mouse ----
 (function background() {
