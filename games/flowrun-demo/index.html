@@ -1523,7 +1523,7 @@ function releaseSwing(jumped, auto) {
 function crouch() {
   // C on a swing: let go and dive, keeping your speed, straight down into a slam slide (Deadlock-style crouch dismount)
   // (also counts for a moment after the swing let go by itself, since most swings are over in about half a second)
-  if (p.swing || (!p.grounded && !p.slam && clock - (p.swingEndT ?? -9) < 0.45)) { releaseSwing(false); p.slam = true; endDash(); p.vy = Math.min(p.vy, -16); addSpeed(2, 26); pop("SWING DIVE", "gold"); p.lastC = clock; p.gliding = false; return; }
+  if (p.swing || (!p.grounded && !p.slam && clock - (p.swingEndT ?? -9) < 0.45)) { releaseSwing(false); p.slam = true; p.slamY = p.y; endDash(); p.vy = Math.min(p.vy, -16); addSpeed(2, 26); pop("SWING DIVE", "gold"); p.lastC = clock; p.gliding = false; return; }
   if (p.grounded) {
     if (p.slideT <= 0 && p.rollT <= 0 && clock - p.landT < 0.12 && p.landImpact > 10 && p.hs > 3) { roll(p.landImpact); return; } // late roll: up to 0.12 s after landing
     if (p.slideT <= 0 && p.hs > 4) {
@@ -1533,7 +1533,7 @@ function crouch() {
     }
     return;
   }
-  if (clock - p.lastC < 0.3 && !p.slam) { p.slam = true; endDash(); p.vy = -42; p.gliding = false; p.trick = null; p.trickNext = null; p.wind = 0; p.wallRun = null; pop("SLAM", "gold"); }
+  if (clock - p.lastC < 0.3 && !p.slam) { p.slam = true; p.slamY = p.y; endDash(); p.vy = -42; p.gliding = false; p.trick = null; p.trickNext = null; p.wind = 0; p.wallRun = null; pop("SLAM", "gold"); }
   else p.slideBuf = 0.3;
   p.lastC = clock;
 }
@@ -1598,7 +1598,12 @@ function onLand(impact = 0) {
     sfx.trick(Math.min(n, 4)); p.tricks = [];
   }
   if (wasSlam) {
-    p.slideT = 0.9; addSpeed(7); flow(1, "SLAM SLIDE");
+    // the boost comes from the height you slammed down from, not from slamming as such: a hop-slam gives almost nothing,
+    // a dive off a rooftop gives a lot. Slamming again and again in quick succession gives less each time (no spam loop).
+    const drop = Math.max(0, (p.slamY ?? p.y) - p.y);
+    p.slamChain = clock - (p.lastSlamLand ?? -9) < 2 ? (p.slamChain || 0) + 1 : 0; p.lastSlamLand = clock;
+    const boost = clamp((drop - 2) * 0.8, 0.5, 7) * Math.pow(0.5, p.slamChain);
+    p.slideT = 0.9; addSpeed(boost, clamp(16 + drop * 1.2, 20, 30)); flow(1, "SLAM SLIDE");
     shock.visible = true; shock.position.set(p.x, p.y + 0.05, p.z); shock.scale.setScalar(1); shock.userData.t = 0;
     sfx.slam(); camShake = 0.45;
   } else if ((p.slideBuf > 0 || crouchHeld()) && p.hs > 3) {
