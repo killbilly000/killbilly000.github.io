@@ -257,7 +257,7 @@
       <div class="bug"><header><span>GH-03 &middot; SCORING</span><span class="ok">FIXED</span></header>
         <div class="b"><span class="k">Found by: bot run</span><p>Accuracy counted every pellet of a spread shot, plus shots fired at an empty screen, so multishot upgrades unfairly lowered your rank. It now counts each volley once, and only when there's something to hit.</p></div></div>
       <div class="bug"><header><span>GH-04 &middot; PROCESS</span><span class="ok">FIXED</span></header>
-        <div class="b"><span class="k">Found by: me, playtesting</span><p>"Why do I keep getting auto-aim?" The test bot had been left running in the same browser tab I was playing in. We found the cause, stopped the bot, and changed the process so tests always run in their own tab.</p></div></div>
+        <div class="b"><span class="k">Found by: me, playtesting</span><p>Mid-playtest, I noticed my aim was being corrected for me. I traced it to the automated test bot, which was still running in the same browser tab. I stopped it and set a rule that tests always run in their own tab, so test tooling can never leak into a real session.</p></div></div>
       <div class="bug"><header><span>GH-05 &middot; LAYOUT</span><span class="ok">FIXED</span></header>
         <div class="b"><span class="k">Found by: screenshot review</span><p>On the new start-screen key guide, the W, A, S and D keys rendered out of order because of how the grid placed them. Each key now has a fixed position.</p></div></div>
       <div class="bug"><header><span>GH-06 &middot; UX</span><span class="ok">FIXED</span></header>
