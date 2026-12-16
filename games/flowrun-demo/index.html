@@ -204,7 +204,8 @@
   #tBtns .tb:nth-child(4) { right: 114px; bottom: 114px; } /* FLIP: between the two */
   #tBtns .tb:nth-child(5) { right: 214px; bottom: 103px; } /* CORK: outer ring, left */
   #tBtns .tb:nth-child(6) { right: 103px; bottom: 214px; } /* SWING: outer ring, top */
-  @media (max-width: 520px) { #tBtns { transform: scale(.84); transform-origin: 100% 100%; } } /* narrow phone held upright: leave room for the stick */
+  /* narrow phone held upright: shrink the buttons a little and keep the stick to its own strip, clear of CORK */
+  @media (max-width: 520px) { #tBtns { transform: scale(.84); transform-origin: 100% 100%; } #stickPad { width: 34%; } #stickBase { left: 64px; bottom: 150px; } }
   body.touch #flow { bottom: auto; top: 64px; left: 14px; transform: scale(.8); transform-origin: 0 0; }
   body.touch #glideWrap { bottom: 120px; }
   #over .stats { display: flex; gap: 14px; margin: 6px 0 4px; flex-wrap: wrap; justify-content: center; }
@@ -360,6 +361,24 @@
 </div>
 <div id="err"><div><h2>Couldn't load the 3D engine</h2><p>This demo loads three.js from a CDN. Check your connection and reload.</p></div></div>
 
+<script>
+// If the game can't start on a device (an old browser, a graphics driver that refuses something), say so on screen with
+// the reason, instead of leaving a menu whose buttons silently do nothing. On touch devices, later errors show too.
+(function () {
+  const errs = [];
+  const show = (title) => {
+    let box = document.getElementById("bootErr");
+    if (!box) { box = document.createElement("div"); box.id = "bootErr";
+      box.style.cssText = "position:fixed;left:8px;right:8px;top:8px;z-index:99999;background:#1a0709;color:#ffe2a0;border:2px solid #ff6a2a;padding:10px 12px;font:13px/1.4 monospace;white-space:pre-wrap;word-break:break-word;border-radius:8px";
+      (document.body || document.documentElement).appendChild(box); }
+    box.textContent = title + "\n" + errs.slice(-4).join("\n");
+  };
+  const touch = () => matchMedia("(pointer: coarse)").matches;
+  addEventListener("error", (e) => { errs.push((e.message || "error") + (e.filename ? " @" + e.filename.split("/").pop() + ":" + e.lineno : "")); if (!window.__fr || touch()) show("FLOWRUN hit an error on this device:"); });
+  addEventListener("unhandledrejection", (e) => { errs.push("promise: " + (e.reason && (e.reason.message || e.reason))); if (!window.__fr || touch()) show("FLOWRUN hit an error on this device:"); });
+  addEventListener("load", () => setTimeout(() => { if (!window.__fr) show("FLOWRUN couldn't start on this device." + (errs.length ? "" : "\n(no error was reported: the browser may not support this game)")); }, 4000));
+})();
+</script>
 <script type="importmap">{ "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
   "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }</script>
@@ -2056,71 +2075,70 @@ addEventListener("touchstart", enableTouch, { passive: true, once: true });
 {
   const press = (code, down) => dispatchEvent(new KeyboardEvent(down ? "keydown" : "keyup", { code }));
   const cap = (el, id) => { try { el.setPointerCapture(id); } catch {} };
-  // pause button
-  const pb = $("tPause");
-  pb.addEventListener("pointerdown", (e) => { e.preventDefault(); press("Escape", true); });
-  // the move cluster: each touch presses the nearest button within reach (a ring of slack around every button, so a
-  // slightly-off thumb still lands), and sliding the thumb onto another button lets go of the first and presses the
-  // next (jump -> slide, flip -> dash...). A little stickiness stops a held button (glide, swing) dropping if your thumb drifts
-  const clus = $("tBtns"), btns = [...clus.querySelectorAll(".tb")], held = new Map(); // pointerId -> button
+  // ONE router for every finger. Phones get native touch events (the most reliable input on Android and iOS: no pointer
+  // capture, no gesture cancels); a mouse (the ?touch preview on a computer) gets the same logic through pointer events.
+  // Each new finger is sorted once, where it lands: on or near a button -> that button; left part of the screen -> the
+  // stick (it appears under your thumb); anywhere else -> look. It keeps that job until it lifts.
+  const root = $("touch"), pb = $("tPause"), clus = $("tBtns"), btns = [...clus.querySelectorAll(".tb")];
+  const pad = $("stickPad"), base = $("stickBase"), knob = $("stickKnob"), R = 50;
+  const fingers = new Map(); // id -> { role: "btn" | "stick" | "look", b, x, y }
+  // a press lands on the nearest button within reach (a ring of slack round each, more for the one you're holding), and
+  // sliding the thumb onto another button lets go of the first and presses the next (jump -> slide, flip -> dash...)
   const hit = (x, y, cur) => {
     let best = null, bd = 1e9;
     for (const b of btns) {
       const r = b.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, rad = r.width / 2;
-      const d = Math.hypot(x - cx, y - cy) - rad - (b === cur ? 22 : 12); // slack: 12 px round every button, 22 for the one you're holding
+      const d = Math.hypot(x - cx, y - cy) - rad - (b === cur ? 22 : 12);
       if (d < 0 && d < bd) { bd = d; best = b; }
     }
     return best;
   };
-  const setHeld = (id, b) => {
-    const old = held.get(id);
-    if (old === b) return;
-    if (old) { held.delete(id); if (![...held.values()].includes(old)) { old.classList.remove("down"); press(old.dataset.key, false); } }
-    if (b) { held.set(id, b); if (!b.classList.contains("down")) { b.classList.add("down"); press(b.dataset.key, true); if (navigator.vibrate && navigator.userActivation?.hasBeenActive) try { navigator.vibrate(8); } catch {} } } // a tiny buzz on phones that support it
-  };
-  clus.addEventListener("pointerdown", (e) => {
-    e.preventDefault(); initAudio();
-    const b = hit(e.clientX, e.clientY, null);
-    if (b) { cap(clus, e.pointerId); setHeld(e.pointerId, b); return; }
-    // not on a button: on a narrow phone the button block overlaps the stick and the open screen, so hand the touch
-    // on to whichever of those is underneath instead of swallowing it
-    const r = pad.getBoundingClientRect();
-    if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) stickDown(e); else lookDown(e);
-  });
-  clus.addEventListener("pointermove", (e) => {
-    if (e.pointerType === "mouse" && e.buttons === 0) return; // a mouse just hovering
-    const cur = held.get(e.pointerId) || null, b = hit(e.clientX, e.clientY, cur);
-    if (b && b !== cur) setHeld(e.pointerId, b); // slid onto another button (drifting into a gap keeps the current one held)
-  });
-  for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) clus.addEventListener(ev, (e) => setHeld(e.pointerId, null));
-  const pad = $("stickPad"), base = $("stickBase"), knob = $("stickKnob"), R = 50;
+  const isDown = (b) => [...fingers.values()].some((f) => f.role === "btn" && f.b === b);
+  const btnOn = (b) => { if (b.classList.contains("down")) return; b.classList.add("down"); press(b.dataset.key, true);
+    if (navigator.vibrate && navigator.userActivation?.hasBeenActive) try { navigator.vibrate(8); } catch {} }; // a tiny buzz
+  const btnOff = (b) => { if (!b || isDown(b)) return; b.classList.remove("down"); press(b.dataset.key, false); };
   const stickReset = () => { TOUCH.stickId = null; TOUCH.mx = TOUCH.my = 0; base.classList.remove("on"); base.style.left = ""; base.style.top = ""; base.style.bottom = ""; knob.style.transform = ""; };
-  function stickDown(e) {
-    e.preventDefault(); if (TOUCH.stickId !== null) return; cap(pad, e.pointerId); initAudio();
-    TOUCH.stickId = e.pointerId; TOUCH.sx = e.clientX; TOUCH.sy = e.clientY;
-    const r = pad.getBoundingClientRect(); // the stick appears right under your thumb
-    base.classList.add("on"); base.style.left = (e.clientX - r.left) + "px"; base.style.top = (e.clientY - r.top) + "px"; base.style.bottom = "auto";
-  }
-  pad.addEventListener("pointerdown", stickDown);
-  pad.addEventListener("pointermove", (e) => {
-    if (e.pointerId !== TOUCH.stickId) return;
-    let dx = e.clientX - TOUCH.sx, dy = e.clientY - TOUCH.sy; const m = Math.hypot(dx, dy);
-    if (m > R) { dx *= R / m; dy *= R / m; }
-    TOUCH.mx = dx / R; TOUCH.my = -dy / R; knob.style.transform = `translate(${dx}px, ${dy}px)`;
-  });
-  for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) pad.addEventListener(ev, (e) => { if (e.pointerId === TOUCH.stickId) stickReset(); });
-  // look: drag anywhere that isn't the stick or a button
-  const look = $("lookPad");
-  function lookDown(e) { e.preventDefault(); if (TOUCH.lookId !== null) return; cap(look, e.pointerId); TOUCH.lookId = e.pointerId; TOUCH.lx = e.clientX; TOUCH.ly = e.clientY; initAudio(); }
-  look.addEventListener("pointerdown", lookDown);
-  look.addEventListener("pointermove", (e) => {
-    if (e.pointerId !== TOUCH.lookId) return;
-    const dx = e.clientX - TOUCH.lx, dy = e.clientY - TOUCH.ly; TOUCH.lx = e.clientX; TOUCH.ly = e.clientY;
-    camYaw -= dx * 0.0055 * SET.sens; camPitch = clamp(camPitch + dy * 0.0045 * SET.sens, -0.25, 1.15); lastMouse = clock;
-  });
-  for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) look.addEventListener(ev, (e) => { if (e.pointerId === TOUCH.lookId) TOUCH.lookId = null; });
+  const inStickZone = (x, y) => { const r = pad.getBoundingClientRect(); return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; };
+  const down = (id, x, y) => {
+    initAudio();
+    const pr = pb.getBoundingClientRect();
+    if (x >= pr.left - 8 && x <= pr.right + 8 && y >= pr.top - 8 && y <= pr.bottom + 8) { press("Escape", true); return; } // pause
+    const b = hit(x, y, null);
+    if (b) { fingers.set(id, { role: "btn", b }); btnOn(b); return; }
+    if (TOUCH.stickId === null && inStickZone(x, y)) {
+      fingers.set(id, { role: "stick" }); TOUCH.stickId = id; TOUCH.sx = x; TOUCH.sy = y;
+      const r = pad.getBoundingClientRect(); // the stick appears right under your thumb
+      base.classList.add("on"); base.style.left = (x - r.left) + "px"; base.style.top = (y - r.top) + "px"; base.style.bottom = "auto";
+      return;
+    }
+    fingers.set(id, { role: "look", x, y });
+  };
+  const move = (id, x, y) => {
+    const f = fingers.get(id); if (!f) return;
+    if (f.role === "btn") { const b = hit(x, y, f.b); if (b && b !== f.b) { const old = f.b; f.b = b; btnOff(old); btnOn(b); } } // slid onto another button
+    else if (f.role === "stick") {
+      let dx = x - TOUCH.sx, dy = y - TOUCH.sy; const m = Math.hypot(dx, dy);
+      if (m > R) { dx *= R / m; dy *= R / m; }
+      TOUCH.mx = dx / R; TOUCH.my = -dy / R; knob.style.transform = `translate(${dx}px, ${dy}px)`;
+    } else {
+      const dx = x - f.x, dy = y - f.y; f.x = x; f.y = y;
+      camYaw -= dx * 0.0055 * SET.sens; camPitch = clamp(camPitch + dy * 0.0045 * SET.sens, -0.25, 1.15); lastMouse = clock;
+    }
+  };
+  const up = (id) => {
+    const f = fingers.get(id); if (!f) return; fingers.delete(id);
+    if (f.role === "btn") btnOff(f.b); else if (f.role === "stick") stickReset();
+  };
+  const opts = { passive: false };
+  root.addEventListener("touchstart", (e) => { e.preventDefault(); for (const t of e.changedTouches) down(t.identifier, t.clientX, t.clientY); }, opts);
+  root.addEventListener("touchmove", (e) => { e.preventDefault(); for (const t of e.changedTouches) move(t.identifier, t.clientX, t.clientY); }, opts);
+  for (const ev of ["touchend", "touchcancel"]) root.addEventListener(ev, (e) => { e.preventDefault(); for (const t of e.changedTouches) up(t.identifier); }, opts);
+  // the mouse version (touch-input pointer events are ignored here: the touch events above already handle those)
+  root.addEventListener("pointerdown", (e) => { if (e.pointerType !== "mouse") return; e.preventDefault(); try { root.setPointerCapture(e.pointerId); } catch {} down("m", e.clientX, e.clientY); });
+  root.addEventListener("pointermove", (e) => { if (e.pointerType === "mouse" && e.buttons) move("m", e.clientX, e.clientY); });
+  for (const ev of ["pointerup", "pointercancel"]) root.addEventListener(ev, (e) => { if (e.pointerType === "mouse") up("m"); });
   // leaving play (pause, game over, menu): let go of everything so nothing stays held
-  window.__touchRelease = () => { stickReset(); TOUCH.lookId = null; held.clear(); for (const b of document.querySelectorAll("#touch .tb.down")) { b.classList.remove("down"); press(b.dataset.key, false); } };
+  window.__touchRelease = () => { for (const id of [...fingers.keys()]) up(id); fingers.clear(); stickReset(); for (const b of document.querySelectorAll("#touch .tb.down")) { b.classList.remove("down"); press(b.dataset.key, false); } };
 }
 function pauseGame() {
   if (window.__touchRelease) __touchRelease();
