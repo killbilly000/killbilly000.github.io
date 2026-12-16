@@ -2,6 +2,16 @@
 // Fields: title, description, emoji (fallback), thumbnail, tags, play, caseStudy (optional), source
 window.GAMES = [
   {
+    title: "FLOWRUN",
+    description: "A 3D movement game in the browser: outrun a wall of lava as Wick, an ember imp. Wall-run, swing, flip and slide across an endless course, and chain different moves to go faster. Works on phones too.",
+    emoji: "🔥",
+    thumbnail: "games/flowrun-demo/thumb.jpg",
+    tags: ["three.js", "WebGL", "Web Audio", "Touch controls", "Directed AI build"],
+    play: "games/flowrun-demo/",
+    caseStudy: "games/flowrun-demo/case-study.html",
+    source: "https://github.com/killbilly000/killbilly000.github.io/tree/main/games/flowrun-demo",
+  },
+  {
     title: "Glitch Hunter",
     description: "A rhythm-driven arena shooter with a QA twist: you're the tester, the bugs are literal bugs. Drift, dash and parry to a boom-bap beat that speeds up as you survive.",
     emoji: "🐞",

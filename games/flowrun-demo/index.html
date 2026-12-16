@@ -8,76 +8,314 @@
   html, body { margin: 0; height: 100%; overflow: hidden; background: #2a1220; color: #fff; user-select: none;
     font-family: "Segoe UI", system-ui, sans-serif; }
   canvas { display: block; }
-  #hud { position: fixed; inset: 0; pointer-events: none; display: none; }
+  #lavaHaze { position: fixed; inset: 0; pointer-events: none; opacity: 0;
+    background: radial-gradient(ellipse at 50% 60%, rgba(255,150,40,.18) 0%, rgba(255,90,20,.55) 45%, rgba(170,25,8,.92) 100%);
+    mix-blend-mode: screen; animation: hazeFlicker 1.3s ease-in-out infinite alternate; }
+  @keyframes hazeFlicker { from { filter: brightness(1); } to { filter: brightness(1.18) saturate(1.2); } }
+  /* ---- UI: bone-white text, ember and blood-red accents, a carved serif for names. Quiet at the edges, the centre left
+     clear for play; things brighten only when they change or matter. ---- */
+  :root { --bone: #f3e2cc; --ash: rgba(243,226,204,.62); --ember: #ff7a3c; --gold: #ffc46a; --blood: #d6304a;
+    --plate: rgba(16,4,8,.55); --line: rgba(255,122,60,.35); --serif: "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
+    --mono: Consolas, "Cascadia Mono", monospace; --shadow: 0 1px 2px rgba(0,0,0,.7), 0 0 14px rgba(0,0,0,.45); }
+  #hud { position: fixed; inset: 0; pointer-events: none; display: none; color: var(--bone); text-shadow: var(--shadow); }
   #hud.show { display: block; }
-  .chip { position: fixed; top: 18px; padding: 8px 16px; border-radius: 999px; background: rgba(30,10,20,.45); backdrop-filter: blur(6px);
-    border: 1px solid rgba(255,255,255,.18); font: 700 22px Consolas, monospace; }
-  .chip small { font: 700 11px Consolas, monospace; letter-spacing: .18em; color: #ffc9b0; margin-right: 8px; }
-  #tchip { left: 20px; } #schip { right: 20px; } #shchip { right: 20px; top: 66px; }
-  #delta { position: fixed; top: 18px; left: 50%; transform: translateX(-50%); font: 800 22px Consolas, monospace;
-    padding: 7px 18px; border-radius: 999px; background: rgba(255,255,255,.9); color: #2a1220; }
-  #delta.ahead { background: #9dffd1; } #delta.behind { background: #ff9db4; } #delta.none { display: none; }
-  #flow { position: fixed; left: 22px; bottom: 26px; }
-  #flow b { font: 800 46px "Segoe UI", sans-serif; text-shadow: 0 4px 24px rgba(255,90,60,.6); }
-  #flow span { font: 700 11px Consolas, monospace; letter-spacing: .2em; color: #ffc9b0; margin-left: 6px; }
-  .bar { width: 220px; height: 7px; border-radius: 99px; background: rgba(255,255,255,.15); margin-top: 6px; overflow: hidden; }
-  .bar i { display: block; height: 100%; width: 0; border-radius: 99px; background: linear-gradient(90deg, #ff8a5c, #ffd27a); transition: width .15s; }
-  #glideWrap { position: fixed; right: 22px; bottom: 30px; text-align: right; font: 700 11px Consolas, monospace; letter-spacing: .2em; color: #ffc9b0; }
-  #glideWrap .bar { width: 160px; margin-left: auto; }
-  #glideWrap .bar i { background: linear-gradient(90deg, #ffd27a, #ffffff); }
-  #pops { position: fixed; left: 50%; top: 30%; transform: translateX(-50%); text-align: center; }
-  .pop { font: 800 30px "Segoe UI", sans-serif; font-style: italic; color: #fff; letter-spacing: .02em;
-    text-shadow: 0 0 18px rgba(255,170,90,.9), 0 3px 0 rgba(42,18,32,.6); animation: pop 1s ease-out forwards; white-space: nowrap; }
-  .pop.bad { color: #ffb3c1; text-shadow: 0 0 18px rgba(255,90,120,.9), 0 3px 0 rgba(42,18,32,.6); }
-  .pop.gold { color: #ffe7a3; text-shadow: 0 0 18px rgba(255,200,90,.9), 0 3px 0 rgba(42,18,32,.6); }
-  @keyframes pop { 0% { transform: scale(.6); opacity: 0; } 15% { transform: scale(1.08); opacity: 1; } 30% { transform: scale(1); } 100% { transform: translateY(-36px); opacity: 0; } }
-  #count { position: fixed; inset: 0; display: grid; place-items: center; font: 800 130px "Segoe UI", sans-serif; font-style: italic;
-    color: #fff; text-shadow: 0 0 40px rgba(255,170,90,.9); pointer-events: none; }
-  #hint { position: fixed; bottom: 28px; left: 50%; transform: translateX(-50%); font: 700 12px Consolas, monospace; color: #ffe6d8; letter-spacing: .08em; opacity: .7; }
+  .lbl { font: 700 10px var(--mono); letter-spacing: .26em; color: var(--ash); }
+  /* top right: speed and shards, small and steady */
+  #stats { position: fixed; top: 18px; right: 24px; text-align: right; opacity: .88; }
+  #speed { font: 700 30px var(--mono); font-variant-numeric: tabular-nums; line-height: 1; }
+  #stats .lbl { margin-left: 6px; }
+  #shrow { margin-top: 8px; font: 700 15px var(--mono); transition: color .3s, transform .3s; }
+  #shrow i { display: inline-block; width: 8px; height: 8px; background: var(--gold); transform: rotate(45deg); margin-right: 8px; box-shadow: 0 0 8px var(--ember); }
+  #shrow.got { color: var(--gold); transform: scale(1.15); }
+  /* top centre: the district you just walked into, carved in a serif, then gone */
+  #zone { position: fixed; top: 26px; left: 50%; transform: translateX(-50%); font: 600 22px var(--serif); letter-spacing: .32em; text-indent: .32em;
+    color: var(--bone); white-space: nowrap; opacity: 0; transition: opacity .8s; }
+  #zone.show { opacity: .95; }
+  #zone::before, #zone::after { content: ""; display: inline-block; width: 46px; height: 1px; vertical-align: middle; margin: 0 16px;
+    background: linear-gradient(90deg, transparent, var(--ember)); }
+  #zone::after { background: linear-gradient(90deg, var(--ember), transparent); }
+  /* bottom left: flow combo, with the trick feed stacked just above it (feedback lives next to the thing it feeds) */
+  #flow { position: fixed; left: 26px; bottom: 26px; transition: opacity .4s; opacity: .35; }
+  #flow.on { opacity: 1; }
+  #flow b { font: 800 40px var(--mono); font-variant-numeric: tabular-nums; color: var(--bone); text-shadow: var(--shadow), 0 0 22px rgba(255,90,40,.55); }
+  #flow .lbl { margin-left: 8px; }
+  .bar { width: 200px; height: 4px; background: rgba(243,226,204,.14); margin-top: 6px; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--blood), var(--ember), var(--gold)); transition: width .15s; }
+  /* trick callouts: back in your line of sight, above Wick, styled to match */
+  #pops { position: fixed; left: 50%; top: 27%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 4px; align-items: center; }
+  .pop { font: 700 24px var(--serif); letter-spacing: .16em; text-indent: .16em; color: var(--bone); white-space: nowrap; padding: 4px 40px;
+    background: radial-gradient(ellipse at center, rgba(16,4,8,.55), rgba(16,4,8,0) 70%); text-shadow: 0 1px 2px rgba(0,0,0,.85), 0 0 18px rgba(255,110,50,.55);
+    animation: pop 1.2s ease-out forwards; }
+  .pop.gold { color: var(--gold); text-shadow: 0 1px 2px rgba(0,0,0,.85), 0 0 18px rgba(255,170,70,.7); }
+  .pop.bad { color: #ff9aa8; text-shadow: 0 1px 2px rgba(0,0,0,.85), 0 0 18px rgba(214,48,74,.8); }
+  @keyframes pop { 0% { opacity: 0; transform: scale(.75); } 14% { opacity: 1; transform: scale(1.06); } 26% { transform: scale(1); } 75% { opacity: 1; } 100% { opacity: 0; transform: translateY(-28px); } }
+  /* bottom centre, under Wick: the glide meter, only while it's being used or refilling */
+  #glideWrap { position: fixed; left: 50%; bottom: 64px; transform: translateX(-50%); text-align: center; opacity: 0; transition: opacity .35s; }
+  #glideWrap.on { opacity: .9; }
+  #glideWrap .bar { width: 140px; margin: 5px auto 0; }
+  #glideWrap .bar i { background: linear-gradient(90deg, var(--ember), var(--bone)); }
+  #count { position: fixed; inset: 0; display: grid; place-items: center; font: 800 120px var(--serif); color: var(--bone); text-shadow: 0 0 40px rgba(255,90,40,.8); pointer-events: none; }
+  /* bottom centre: controls reminder for the first few seconds, then it fades away */
+  #hint { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); font: 700 11px var(--mono); color: var(--ash); letter-spacing: .14em; white-space: nowrap; transition: opacity 1.5s; }
+  #hint kbd { font-size: 10px; padding: 2px 7px; }
 
-  .screen { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; flex-direction: column; gap: 16px;
-    background: radial-gradient(ellipse at center, rgba(42,18,32,.25), rgba(30,10,22,.8)); text-align: center; padding: 20px; }
+  /* ---- menus ---- */
+  .screen { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; flex-direction: column; gap: 18px;
+    background: radial-gradient(ellipse at center, rgba(20,4,10,.35), rgba(12,2,6,.88)); text-align: center; padding: 20px; color: var(--bone); }
   .screen.show { display: flex; }
-  h1 { margin: 0; font: 800 clamp(64px, 11vw, 128px) "Segoe UI", sans-serif; font-style: italic; letter-spacing: -.03em; color: #fff;
-    text-shadow: 0 0 30px rgba(255,170,90,.7), 0 0 80px rgba(255,90,60,.5); }
-  h1 span { color: #ff8a5c; }
-  .tag { color: #ffe6d8; max-width: 560px; margin: 0; line-height: 1.55; }
-  .badge { font: 700 11px Consolas, monospace; letter-spacing: .25em; color: #ffc9b0; border: 1px solid rgba(255,201,176,.4); padding: 5px 12px; border-radius: 99px; }
-  .btn { font: 800 17px "Segoe UI", sans-serif; letter-spacing: .08em; padding: 14px 36px; border: 0; border-radius: 999px;
-    background: linear-gradient(90deg, #ff8a5c, #ffd27a); color: #2a1220; cursor: pointer; box-shadow: 0 10px 40px rgba(255,170,90,.35); }
-  .btn:hover { filter: brightness(1.08); transform: translateY(-2px); }
-  .btn.ghost { background: rgba(255,255,255,.12); color: #fff; box-shadow: none; border: 1px solid rgba(255,255,255,.3); }
+  h1 { margin: 0; font: 800 clamp(60px, 10vw, 118px) "Segoe UI", system-ui, sans-serif; font-style: italic; letter-spacing: -.03em; color: var(--bone);
+    text-shadow: 0 0 30px rgba(255,110,50,.55), 0 0 90px rgba(214,48,74,.45); }
+  h1 span { color: var(--ember); }
+  .tag { color: var(--bone); opacity: .85; max-width: 560px; margin: 0; line-height: 1.6; font: 16px var(--serif); }
+  .badge { font: 700 10px var(--mono); letter-spacing: .3em; color: var(--ember); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 5px 14px; }
+  .btn { font: 800 16px "Segoe UI", system-ui, sans-serif; letter-spacing: .14em; padding: 14px 40px; border: 1px solid rgba(255,196,106,.6); border-radius: 4px;
+    background: linear-gradient(180deg, #e2552a, #a8202e); color: var(--bone); cursor: pointer; box-shadow: 0 8px 30px rgba(214,48,74,.35), inset 0 1px 0 rgba(255,255,255,.18); }
+  .btn:hover { filter: brightness(1.12); transform: translateY(-1px); }
+  .btn.ghost { background: var(--plate); color: var(--bone); box-shadow: none; border: 1px solid rgba(243,226,204,.25); }
   .row { display: flex; gap: 14px; flex-wrap: wrap; justify-content: center; }
-  .keys { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; max-width: 920px; }
-  .kc { background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.14); border-radius: 14px; padding: 10px 14px; min-width: 96px;
-    display: flex; flex-direction: column; align-items: center; gap: 7px; backdrop-filter: blur(4px); }
-  .kc span { font: 700 11px Consolas, monospace; color: #ffc9b0; letter-spacing: .1em; }
-  kbd { display: inline-block; min-width: 24px; padding: 4px 9px; font: 800 13px Consolas, monospace; background: #fff; color: #2a1220;
-    border-radius: 7px; box-shadow: 0 3px 0 #c77a6a; margin: 0 2px; }
-  .board { background: rgba(30,10,20,.55); border: 1px solid rgba(255,255,255,.15); border-radius: 16px; min-width: 340px; text-align: left; overflow: hidden; backdrop-filter: blur(6px); }
-  .board h3 { margin: 0; padding: 10px 16px; font: 800 13px Consolas, monospace; letter-spacing: .2em; color: #ff8a5c; border-bottom: 1px solid rgba(255,255,255,.1); }
-  .board label { display: flex; gap: 10px; align-items: center; padding: 8px 16px; font: 14px Consolas, monospace; cursor: pointer; }
+  .keys { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 2px 26px; max-width: 860px; width: 100%; text-align: left;
+    background: var(--plate); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 12px 20px; }
+  .kc { display: flex; align-items: baseline; gap: 12px; padding: 5px 0; font: 12px var(--mono); color: var(--ash); }
+  .kc > div:first-child { flex: 0 0 auto; min-width: 104px; text-align: right; color: var(--ash); font-size: 11px; }
+  .kc span { font: 12px var(--mono); color: var(--bone); letter-spacing: .02em; }
+  kbd { display: inline-block; min-width: 18px; padding: 3px 8px; font: 700 11px var(--mono); background: #241016; color: var(--bone); text-align: center;
+    border: 1px solid rgba(255,122,60,.45); border-bottom-width: 2px; border-radius: 4px; margin: 0 1px; text-shadow: none; }
+  .board { background: var(--plate); border: 1px solid var(--line); border-radius: 6px; min-width: 340px; text-align: left; overflow: hidden; }
+  .board h3 { margin: 0; padding: 10px 16px; font: 700 12px var(--mono); letter-spacing: .24em; color: var(--ember); border-bottom: 1px solid var(--line); }
+  .board label { display: flex; gap: 10px; align-items: center; padding: 8px 16px; font: 14px var(--mono); cursor: pointer; }
   .board label:hover { background: rgba(255,255,255,.05); }
-  .board .empty { padding: 12px 16px; color: #ffc9b0; font: 13px Consolas, monospace; }
-  .board em { color: #ffd27a; font-style: normal; font-size: 11px; }
-  .big { font: 800 66px Consolas, monospace; text-shadow: 0 0 30px rgba(255,170,90,.7); }
-  .pb { color: #9dffd1; font: 800 19px "Segoe UI"; }
-  .note { font: 12px Consolas, monospace; color: rgba(255,230,216,.6); max-width: 560px; }
-  .back { position: fixed; top: 16px; left: 18px; color: #ffc9b0; text-decoration: none; font: 14px Consolas, monospace; }
-  .settings { display: grid; gap: 10px; background: rgba(30,10,20,.55); border: 1px solid rgba(255,255,255,.15); border-radius: 16px; padding: 14px 18px; min-width: 360px; backdrop-filter: blur(6px); }
-  .settings label { display: grid; grid-template-columns: 150px 1fr 46px; align-items: center; gap: 12px; font: 700 11px Consolas, monospace; letter-spacing: .14em; color: #ffc9b0; text-align: left; }
-  .settings input[type=range] { width: 100%; accent-color: #ff8a5c; cursor: pointer; }
-  .settings output { font: 700 13px Consolas, monospace; color: #fff; text-align: right; }
+  .board .empty { padding: 12px 16px; color: var(--ash); font: 13px var(--mono); }
+  .board em { color: var(--gold); font-style: normal; font-size: 11px; }
+  .big { font: 800 62px var(--mono); text-shadow: 0 0 30px rgba(255,110,50,.6); }
+  .pb { color: var(--gold); font: 800 19px var(--serif); }
+  .note { font: 13px var(--serif); color: var(--ash); max-width: 600px; line-height: 1.55; margin: 0; }
+  .back { position: fixed; top: 16px; left: 18px; color: var(--ash); text-decoration: none; font: 13px var(--mono); letter-spacing: .08em; }
+  .back:hover { color: var(--bone); }
+  .settings { display: grid; gap: 12px; background: var(--plate); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 16px 22px; min-width: 360px; }
+  .settings label { display: grid; grid-template-columns: 150px 1fr 46px; align-items: center; gap: 12px; font: 700 10px var(--mono); letter-spacing: .2em; color: var(--ash); text-align: left; }
+  .settings input[type=range] { width: 100%; accent-color: var(--ember); cursor: pointer; }
+  .settings output { font: 700 13px var(--mono); color: var(--bone); text-align: right; }
+  .modes { margin: 0; font: 14px/1.7 var(--serif); color: var(--ash); } .modes b { color: var(--ember); letter-spacing: .12em; font-family: var(--mono); font-size: 12px; }
+  /* ---- escape mode ---- */
+  #escHud { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); text-align: center; display: none; }
+  body.escape #escHud { display: block; } body.escape #shchip { display: none; } body.escape #zone { top: 104px; }
+  #escDist { font: 700 40px var(--mono); font-variant-numeric: tabular-nums; line-height: 1; }
+  #escDist small { font-size: 10px; letter-spacing: .2em; color: var(--ash); margin-left: 6px; }
+  #escMult { font-size: 18px; color: var(--gold); margin-left: 8px; text-shadow: 0 0 12px rgba(255,170,70,.6); }
+  .pop.stale { font-size: 15px; color: rgba(243,226,204,.4); text-shadow: 0 1px 2px rgba(0,0,0,.8); background: none; }
+  #over .split { font: 700 13px var(--mono); letter-spacing: .14em; color: var(--ash); margin-top: -6px; }
+  #escBest { font: 700 10px var(--mono); letter-spacing: .22em; color: var(--ash); margin-top: 4px; min-height: 12px; }
+  .lavaGap { margin-top: 8px; display: flex; align-items: center; gap: 8px; justify-content: center; }
+  .lavaGap .bar { width: 150px; margin: 0; } .lavaGap .bar i { background: linear-gradient(90deg, var(--blood), var(--ember)); }
+  #escHud.danger .lbl { color: #ff6a5a; animation: blink .5s steps(2) infinite; } @keyframes blink { 50% { opacity: .35; } }
+  #heat { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at 50% 40%, transparent 45%, rgba(255,70,20,.55) 85%, rgba(200,20,10,.85)); }
+  .overT { font: 600 clamp(48px, 8vw, 88px) var(--serif); letter-spacing: .2em; text-indent: .2em; color: var(--ember); text-shadow: 0 0 40px rgba(214,48,74,.7); }
+  /* ===== COMIC SKIN: the HUD reads like the game's art: chunky slanted lettering, thick ink outlines, hard offset
+     shadows, starbursts and halftone dots. Hell colours (bone, ember, gold, blood) on black ink. ===== */
+  :root { --comic: Impact, Haettenschweiler, "Arial Narrow Bold", "Franklin Gothic Heavy", "Arial Black", sans-serif; --ink: #12040a;
+    --inked: -2px -2px 0 var(--ink), 2px -2px 0 var(--ink), -2px 2px 0 var(--ink), 2px 2px 0 var(--ink), 0 -2px 0 var(--ink), 0 2px 0 var(--ink), -2px 0 0 var(--ink), 2px 0 0 var(--ink), 5px 5px 0 var(--ink); }
+  .pop { font: 400 34px var(--comic); letter-spacing: .04em; text-indent: 0; padding: 2px 18px; background: none; color: var(--bone);
+    text-shadow: var(--inked); transform-origin: 50% 60%; animation: comicPop 1.2s cubic-bezier(.2,.9,.3,1.2) forwards; }
+  .pop::after { content: ""; } /* keeps the stacking simple */
+  .pop.gold { color: var(--gold); font-size: 40px; position: relative; text-shadow: var(--inked); }
+  .pop.gold::before { content: ""; position: absolute; inset: -16px -10px; z-index: -1; opacity: .9;
+    background: radial-gradient(circle, var(--ember) 30%, transparent 32%) 0 0 / 7px 7px, radial-gradient(ellipse, rgba(255,90,30,.75), rgba(214,48,74,.5) 55%, transparent 72%);
+    clip-path: polygon(50% 0, 58% 30%, 82% 6%, 72% 36%, 100% 30%, 78% 52%, 100% 74%, 70% 68%, 80% 100%, 56% 74%, 44% 100%, 38% 72%, 12% 94%, 24% 64%, 0 58%, 24% 44%, 4% 16%, 34% 30%); }
+  .pop.bad { color: #ff7a8a; text-shadow: var(--inked); }
+  .pop.stale { font-size: 20px; color: rgba(243,226,204,.45); text-shadow: 1px 1px 0 var(--ink), 3px 3px 0 rgba(18,4,10,.6); animation-duration: .8s; }
+  .pop.stale::before { display: none; }
+  @keyframes comicPop { 0% { opacity: 0; transform: scale(.3) rotate(-14deg) skewX(-10deg); } 12% { opacity: 1; transform: scale(1.3) rotate(3deg) skewX(-10deg); }
+    22% { transform: scale(1) rotate(-3deg) skewX(-10deg); } 75% { opacity: 1; transform: scale(1) rotate(-3deg) skewX(-10deg); } 100% { opacity: 0; transform: translateY(-34px) scale(.9) rotate(-3deg) skewX(-10deg); } }
+  /* numbers */
+  #speed { font: 400 36px var(--comic); color: var(--bone); text-shadow: var(--inked); font-style: normal; display: inline-block; transform: skewX(-8deg); }
+  #flow b { font: 400 50px var(--comic); color: var(--bone); text-shadow: var(--inked); display: inline-block; transform: skewX(-8deg); }
+  #shrow { font: 400 20px var(--comic); text-shadow: var(--inked); letter-spacing: .04em; }
+  .lbl { font: 400 13px var(--comic); letter-spacing: .14em; color: var(--bone); text-shadow: 1px 1px 0 var(--ink), 2px 2px 0 var(--ink); }
+  .bar { height: 8px; background: rgba(18,4,10,.7); border: 2px solid var(--ink); box-shadow: 3px 3px 0 var(--ink); transform: skewX(-16deg); }
+  #escDist { font: 400 54px var(--comic); color: var(--bone); text-shadow: var(--inked); transform: skewX(-8deg); }
+  #escDist small { font: 400 14px var(--comic); letter-spacing: .14em; color: var(--ember); }
+  #escMult { display: inline-block; font: 400 26px var(--comic); color: var(--ink); text-shadow: none; padding: 6px 12px; margin-left: 10px; vertical-align: middle;
+    background: var(--gold); transform: rotate(-8deg); clip-path: polygon(50% 0, 62% 22%, 90% 10%, 80% 38%, 100% 55%, 76% 66%, 82% 96%, 54% 80%, 30% 100%, 26% 72%, 0 62%, 20% 42%, 6% 14%, 36% 22%); }
+  #escMult:empty { display: none; }
+  #escBest { font: 400 14px var(--comic); letter-spacing: .12em; color: var(--ash); text-shadow: 1px 1px 0 var(--ink); }
+  /* zone name: a comic caption box */
+  #zone { font: 400 24px var(--comic); letter-spacing: .1em; text-indent: 0; color: var(--ink); background: var(--bone); padding: 6px 18px 4px;
+    border: 3px solid var(--ink); box-shadow: 5px 5px 0 var(--ink); transform: translateX(-50%) skewX(-8deg); transition: opacity .3s; }
+  #zone::before, #zone::after { display: none; }
+  /* buttons: inked, chunky, pressed in on click */
+  .btn { font: 400 21px var(--comic); letter-spacing: .08em; border: 3px solid var(--ink); border-radius: 3px; box-shadow: 5px 5px 0 var(--ink);
+    background: linear-gradient(180deg, #ff6a32, #c2282e); text-shadow: 2px 2px 0 var(--ink); transform: skewX(-6deg); transition: transform .08s, box-shadow .08s; }
+  .btn:hover { filter: none; transform: skewX(-6deg) translate(-2px, -2px); box-shadow: 7px 7px 0 var(--ink); }
+  .btn:active { transform: skewX(-6deg) translate(3px, 3px); box-shadow: 2px 2px 0 var(--ink); }
+  .btn.ghost { background: #2a0e16; border: 3px solid var(--ink); box-shadow: 5px 5px 0 var(--ink); color: var(--bone); }
+  kbd { font-family: var(--comic); font-weight: 400; letter-spacing: .06em; border: 2px solid var(--ink); box-shadow: 2px 2px 0 var(--ink); background: #3a1420; color: var(--bone); }
+  /* game over: a splash panel */
+  .overT { font: 400 clamp(64px, 11vw, 130px) var(--comic); letter-spacing: .04em; text-indent: 0; color: var(--gold); transform: rotate(-4deg) skewX(-8deg);
+    text-shadow: -4px -4px 0 var(--ink), 4px -4px 0 var(--ink), -4px 4px 0 var(--ink), 4px 4px 0 var(--ink), 10px 10px 0 var(--blood), 14px 14px 0 var(--ink);
+    animation: slam .5s cubic-bezier(.2,.9,.3,1.3); }
+  @keyframes slam { 0% { transform: scale(2.4) rotate(-12deg) skewX(-8deg); opacity: 0; } 100% { transform: scale(1) rotate(-4deg) skewX(-8deg); opacity: 1; } }
+  #over .big { font: 400 72px var(--comic); color: var(--bone); text-shadow: var(--inked); }
+  #over .split, #over .pb { font: 400 18px var(--comic); letter-spacing: .1em; text-shadow: 2px 2px 0 var(--ink); }
+  /* worn-move tag, under the callouts */
+  #worn { position: fixed; left: 50%; top: calc(27% - 34px); transform: translateX(-50%) rotate(-2deg) scale(.8); opacity: 0; transition: opacity .2s, transform .2s;
+    background: var(--bone, #efe3c8); color: var(--ink); border: 3px solid var(--ink); box-shadow: 4px 4px 0 var(--ink); padding: 3px 12px;
+    font: 700 12px var(--mono); letter-spacing: .12em; white-space: nowrap; pointer-events: none; }
+  #worn b { font: 400 17px var(--comic); letter-spacing: .04em; }
+  #worn.show { opacity: 1; transform: translateX(-50%) rotate(-2deg) scale(1); }
+  #worn.spam { background: #d8344a; color: #fff3e0; }
+  /* phones and tablets: there's no keyboard, so say so up front instead of letting them stare at a menu */
+  #deskNote { display: none; max-width: 520px; margin: 4px auto 10px; padding: 10px 16px; background: var(--gold); color: var(--ink); border: 3px solid var(--ink);
+    box-shadow: 5px 5px 0 var(--ink); transform: rotate(-1.5deg); font: 700 14px/1.4 var(--mono); }
+  #deskNote b { display: block; font: 400 24px var(--comic); letter-spacing: .04em; }
+  /* phones and tablets (body.touch, set on a coarse pointer or the first touch): the keyboard list goes, the play buttons stay */
+  body.touch #deskNote { display: block; }
+  body.touch #menu .keys, body.touch #menu #menuSlot, body.touch #menu .note, body.touch #hint { display: none; }
+  body.touch #menu { justify-content: flex-start; padding-top: 40px; overflow-y: auto; gap: 14px; }
+  body.touch h1 { font-size: clamp(54px, 15vw, 110px); }
+  body.touch .modes { font-size: 13px; max-width: 520px; }
+  /* ---- touch controls ---- */
+  #touch { display: none; position: fixed; inset: 0; pointer-events: none; touch-action: none; user-select: none; -webkit-user-select: none; }
+  body.touch #hud.show #touch { display: block; }
+  #lookPad { position: absolute; inset: 0; pointer-events: auto; touch-action: none; }
+  #stickPad { position: absolute; left: 0; bottom: 0; width: 42%; height: 62%; pointer-events: auto; touch-action: none; }
+  #stickBase { position: absolute; left: 70px; bottom: 70px; width: 116px; height: 116px; margin: -58px 0 0 -58px; border-radius: 50%;
+    background: radial-gradient(circle, rgba(26,7,11,.35), rgba(26,7,11,.65)); border: 3px solid rgba(179,18,42,.75); box-shadow: 0 0 18px rgba(179,18,42,.35);
+    opacity: .55; transition: opacity .2s; transform: translate(0, 0); }
+  #stickBase.on { opacity: .95; }
+  #stickKnob { position: absolute; left: 50%; top: 50%; width: 50px; height: 50px; margin: -25px 0 0 -25px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #ff8a4a, #b3122a 65%, #5c0614); border: 3px solid var(--ink); }
+  .tb { position: absolute; pointer-events: auto; touch-action: none; width: 66px; height: 66px; border-radius: 50%; padding: 0;
+    font: 400 15px var(--comic); letter-spacing: .04em; color: var(--bone); text-shadow: 1px 1px 0 var(--ink);
+    background: radial-gradient(circle at 40% 30%, #3a0e16, #1a070b 70%); border: 3px solid var(--blood); box-shadow: 3px 3px 0 var(--ink);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; opacity: .85; }
+  .tb small { font: 700 7px var(--mono); letter-spacing: .06em; color: #c98a7a; margin-top: 3px; text-shadow: none; }
+  .tb.down { background: radial-gradient(circle at 40% 30%, #ff6a32, #b3122a 70%); transform: scale(.93); opacity: 1; }
+  .tb.big { width: 92px; height: 92px; font-size: 20px; border-color: var(--ember); }
+  #tPause { top: 12px; left: 12px; width: 42px; height: 42px; font-size: 16px; border-radius: 10px; }
+  /* the move buttons sit in an arc around JUMP, where a resting right thumb reaches them all: the everyday moves (dash,
+     slide, flip) in the inner ring right next to JUMP, corkscrew and swing one step further out. The whole cluster
+     takes the touches (see the script): generous hit areas, and you can slide your thumb from one button to the next */
+  #tBtns { position: absolute; right: 0; bottom: 0; width: 310px; height: 310px; pointer-events: auto; touch-action: none; }
+  #tBtns .tb { pointer-events: none; width: 64px; height: 64px; }
+  #tBtns .tb.big { width: 96px; height: 96px; }
+  #tBtns .tb:nth-child(1) { right: 24px; bottom: 24px; }   /* JUMP, the anchor */
+  #tBtns .tb:nth-child(2) { right: 145px; bottom: 40px; }  /* DASH: just left of JUMP */
+  #tBtns .tb:nth-child(3) { right: 40px; bottom: 145px; }  /* SLIDE: just above JUMP */
+  #tBtns .tb:nth-child(4) { right: 114px; bottom: 114px; } /* FLIP: between the two */
+  #tBtns .tb:nth-child(5) { right: 214px; bottom: 103px; } /* CORK: outer ring, left */
+  #tBtns .tb:nth-child(6) { right: 103px; bottom: 214px; } /* SWING: outer ring, top */
+  body.touch #flow { bottom: auto; top: 64px; left: 14px; transform: scale(.8); transform-origin: 0 0; }
+  body.touch #glideWrap { bottom: 120px; }
+  #over .stats { display: flex; gap: 14px; margin: 6px 0 4px; flex-wrap: wrap; justify-content: center; }
+  #over .stats div { background: var(--bone, #efe3c8); border: 3px solid var(--ink); box-shadow: 4px 4px 0 var(--ink); padding: 6px 14px 4px; transform: skewX(-6deg); text-align: center; min-width: 96px; }
+  #over .stats b { display: block; font: 400 26px var(--comic); color: var(--ink); line-height: 1; }
+  #over .stats span { font: 700 10px var(--mono); letter-spacing: .14em; color: #5a1a22; }
+  #over .badge { font: 400 15px var(--comic); letter-spacing: .14em; color: var(--ink); background: var(--ember); border: 3px solid var(--ink); box-shadow: 4px 4px 0 var(--ink); transform: rotate(-3deg); }
+  #over { background: radial-gradient(circle, rgba(214,48,74,.35) 1.5px, transparent 2px) 0 0 / 10px 10px, radial-gradient(ellipse at center, rgba(40,6,10,.55), rgba(12,2,6,.92)); }
   #err { position: fixed; inset: 0; display: none; place-items: center; text-align: center; padding: 30px; }
+  /* ===== DEMON SKIN: still inked and comicky, but infernal. Charred black panels instead of cream ones, blood and
+     brimstone colours, thorn strips along the edges, horns on the title and the buttons, jagged spiky badges. ===== */
+  :root { --bone: #f0dcc4; --blood: #b3122a; --gore: #6e0a18; --char: #1a070b; --brim: #ffb23a; --ember: #ff5a24;
+    --thornUp: conic-gradient(from -45deg at bottom, var(--blood) 90deg, transparent 0) 0 0 / 14px 100% repeat-x;
+    --thornDn: conic-gradient(from 135deg at top, var(--blood) 90deg, transparent 0) 0 0 / 14px 100% repeat-x;
+    --jag: polygon(0 12%, 4% 0, 9% 10%, 15% 0, 21% 9%, 28% 0, 35% 10%, 42% 0, 49% 9%, 56% 0, 63% 10%, 70% 0, 77% 9%, 84% 0, 91% 10%, 96% 0, 100% 12%,
+      100% 88%, 96% 100%, 91% 90%, 84% 100%, 77% 91%, 70% 100%, 63% 90%, 56% 100%, 49% 91%, 42% 100%, 35% 90%, 28% 100%, 21% 91%, 15% 100%, 9% 90%, 4% 100%, 0 88%); }
+  /* screens: a scorched, bloody vignette with rows of thorns along the top and bottom of the view */
+  .screen { background: radial-gradient(ellipse at 50% 35%, rgba(90,8,16,.35), rgba(10,1,4,.93) 75%); justify-content: safe center; overflow-y: auto; }
+  #menu { padding-top: 34px; }
+  /* one-screen menu: the title, one line of story, the five keys you need, and one big PLAY. Everything else waits behind ALL MOVES */
+  .quick { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 18px; font: 12px var(--mono); color: var(--bone); letter-spacing: .04em; }
+  .quick span { white-space: nowrap; } .quick kbd { margin-right: 3px; }
+  .btn.play { font-size: 30px; padding: 20px 46px 18px; box-shadow: 6px 6px 0 var(--ink), 0 0 40px rgba(255,60,20,.45); animation: playPulse 1.6s ease-in-out infinite; }
+  @keyframes playPulse { 50% { box-shadow: 6px 6px 0 var(--ink), 0 0 70px rgba(255,90,30,.75); transform: scale(1.03); } }
+  .row.small .btn { font-size: 15px; padding: 10px 18px 9px; }
+  #more { display: none; flex-direction: column; align-items: center; gap: 18px; width: 100%; }
+  #menu.more #more { display: flex; }
+  body.touch .quick { display: none; }
+  /* the opening's move prompt: low centre, a charred plate with the key and what to do; flashes brimstone when you do it */
+  #coach { position: fixed; left: 50%; bottom: 23%; transform: translate(-50%, 16px) scale(.9); opacity: 0; transition: opacity .25s, transform .25s; pointer-events: none;
+    display: flex; align-items: center; gap: 14px; padding: 12px 22px 10px; background: var(--char); clip-path: var(--jag); outline: 2px solid var(--blood); outline-offset: -5px; white-space: nowrap; }
+  #coach.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  #coach kbd { font-size: 19px; padding: 8px 13px; }
+  #coach span { font: 400 28px var(--comic); letter-spacing: .04em; color: var(--bone); text-shadow: 2px 2px 0 var(--ink); }
+  #escHud .lbl.safe { color: #7fe0a0; }
+  #coach.done { outline-color: var(--brim); } #coach.done span { color: var(--brim); }
+  body.touch #coach { bottom: auto; top: 128px; } body.touch #coach span { font-size: 16px; } body.touch #coach kbd { font-size: 13px; padding: 5px 8px; }
+  /* short screens (a laptop with a small window, a phone held sideways): a tighter menu so PLAY is on screen, the prompt low and small */
+  @media (max-height: 560px) {
+    #menu { gap: 8px; padding-top: 14px; } #menu .badge { display: none; } h1 { font-size: 72px !important; margin: 0; }
+    .tag { font-size: 14px; line-height: 1.35; } .quick { gap: 4px 12px; font-size: 11px; }
+    .btn.play { font-size: 22px; padding: 12px 32px 10px; } .row.small .btn { font-size: 13px; padding: 8px 14px 7px; }
+    #coach { bottom: 7%; } #coach span { font-size: 20px; } #coach kbd { font-size: 14px; padding: 5px 9px; }
+    body.touch #coach { top: auto; bottom: 8px; }
+  }
+  .screen::before, .screen::after { content: ""; position: fixed; left: 0; right: 0; height: 18px; pointer-events: none; opacity: .85; }
+  .screen::before { top: 0; background: conic-gradient(from 135deg at top, var(--gore) 90deg, transparent 0) 0 0 / 22px 100% repeat-x; }
+  .screen::after { bottom: 0; background: conic-gradient(from -45deg at bottom, var(--gore) 90deg, transparent 0) 0 0 / 22px 100% repeat-x; }
+  #over { background: radial-gradient(circle, rgba(179,18,42,.35) 1.5px, transparent 2px) 0 0 / 10px 10px, radial-gradient(ellipse at 50% 40%, rgba(110,10,24,.6), rgba(8,1,3,.95) 75%); }
+  /* the title: inked comic lettering with horns */
+  h1 { position: relative; font: 400 clamp(70px, 11vw, 132px) var(--comic); font-style: normal; letter-spacing: .02em; color: var(--bone); transform: skewX(-8deg);
+    text-shadow: -3px -3px 0 var(--ink), 3px -3px 0 var(--ink), -3px 3px 0 var(--ink), 3px 3px 0 var(--ink), 8px 8px 0 var(--blood), 11px 11px 0 var(--ink), 0 0 60px rgba(255,60,20,.45); }
+  h1 span { color: var(--ember); }
+  h1::before, h1::after { content: ""; position: absolute; top: -.18em; width: .32em; height: .5em; background: linear-gradient(180deg, var(--bone), var(--blood) 70%, var(--gore));
+    clip-path: polygon(50% 0, 100% 100%, 55% 78%, 0 100%); filter: drop-shadow(3px 3px 0 var(--ink)); }
+  h1::before { left: .1em; transform: rotate(-24deg); } h1::after { right: .04em; transform: rotate(24deg); }
+  .badge { color: var(--brim); border-color: rgba(179,18,42,.7); background: rgba(26,7,11,.7); }
+  /* panels: charred, with thorns growing off their edges */
+  .keys, .settings { position: relative; background: rgba(20,4,8,.78); border-top: 2px solid var(--blood); border-bottom: 2px solid var(--blood); }
+  .keys::before, .settings::before { content: ""; position: absolute; left: 0; right: 0; top: -11px; height: 10px; background: var(--thornUp); }
+  .keys::after, .settings::after { content: ""; position: absolute; left: 0; right: 0; bottom: -11px; height: 10px; background: var(--thornDn); }
+  kbd { background: var(--char); border-color: var(--ink); color: var(--brim); }
+  .settings input[type=range] { accent-color: var(--blood); }
+  /* buttons: blood-red, with little horns on top */
+  .btn { position: relative; background: linear-gradient(180deg, #e0302a, #8a0f22 70%, #5c0614); color: var(--bone); }
+  .btn::before, .btn::after { content: ""; position: absolute; top: -19px; width: 16px; height: 21px; background: linear-gradient(180deg, var(--bone), #7a1020);
+    clip-path: polygon(50% 0, 100% 100%, 0 100%); filter: drop-shadow(2px 2px 0 var(--ink)); }
+  .btn::before { left: 10px; transform: rotate(-18deg); } .btn::after { right: 10px; transform: rotate(18deg); }
+  .btn.ghost { background: linear-gradient(180deg, #2c0c12, #160407); color: var(--brim); }
+  .btn.ghost::before, .btn.ghost::after { background: linear-gradient(180deg, #8a6a5a, #2c0c12); }
+  /* game over: the title in brimstone with a blood shadow, stat plates charred with jagged edges */
+  .overT { color: var(--brim); text-shadow: -4px -4px 0 var(--ink), 4px -4px 0 var(--ink), -4px 4px 0 var(--ink), 4px 4px 0 var(--ink), 10px 10px 0 var(--blood), 14px 14px 0 var(--ink), 0 0 70px rgba(255,40,10,.55); }
+  #over .stats div { background: var(--char); border: none; box-shadow: none; clip-path: var(--jag); padding: 10px 18px 8px; filter: drop-shadow(0 0 0 var(--blood)); outline: 2px solid var(--blood); outline-offset: -5px; }
+  #over .stats b { color: var(--brim); }
+  #over .stats span { color: #c98a7a; }
+  #over .badge { background: var(--blood); color: var(--bone); clip-path: polygon(0 0, 100% 0, 96% 50%, 100% 100%, 0 100%, 4% 50%); box-shadow: none; }
+  #over .big { color: var(--bone); }
+  #over .pb { color: var(--brim); }
+  /* HUD: the zone caption and worn tag become charred plates with blood borders; the flow and glide bars glow like coals */
+  #zone { background: var(--char); color: var(--brim); border-color: var(--blood); box-shadow: 5px 5px 0 var(--ink), 0 0 24px rgba(179,18,42,.5); clip-path: polygon(0 0, 100% 0, 97% 50%, 100% 100%, 0 100%, 3% 50%); padding: 6px 30px 4px; }
+  body.escape #zone { top: 126px; }
+  #worn { background: var(--char); color: var(--bone); border-color: var(--blood); }
+  #worn.spam { background: var(--blood); }
+  .bar { background: rgba(26,7,11,.85); }
+  .bar i { background: linear-gradient(90deg, var(--gore), var(--blood), var(--ember), var(--brim)); }
+  #deskNote { background: var(--char); color: var(--bone); border-color: var(--blood); }
+  #deskNote b { color: var(--brim); }
+  .pop.gold::before { clip-path: polygon(50% 0, 56% 34%, 70% 2%, 68% 36%, 92% 10%, 76% 42%, 100% 34%, 80% 54%, 100% 72%, 74% 66%, 88% 96%, 62% 74%, 52% 100%, 42% 74%, 18% 98%, 28% 66%, 0 74%, 22% 54%, 0 30%, 26% 42%, 10% 8%, 34% 34%, 32% 2%, 46% 32%); }
 </style>
 </head>
 <body>
 <div id="hud">
-  <div class="chip" id="schip"><small>KM/H</small><span id="speed">0</span></div>
-  <div class="chip" id="shchip"><small>SHARDS</small><span id="shards">0</span></div>
-  <div id="flow"><b id="combo">0</b><span>FLOW</span><div class="bar"><i id="flowbar"></i></div></div>
-  <div id="glideWrap">GLIDE<div class="bar"><i id="glidebar"></i></div></div>
+  <div id="stats"><div><span id="speed">0</span><span class="lbl">KM/H</span></div><div id="shchip"><div id="shrow"><i></i><span id="shards">0</span></div></div></div>
+  <div id="zone"></div>
+  <div id="flow"><b id="combo">0</b><span class="lbl">FLOW</span><div class="bar"><i id="flowbar"></i></div></div>
+  <div id="glideWrap"><span class="lbl">GLIDE</span><div class="bar"><i id="glidebar"></i></div></div>
   <div id="pops"></div>
+  <div id="worn"></div>
+  <!-- touch controls (phones / tablets): a floating stick on the left, drag anywhere else to look, move buttons on the right -->
+  <div id="touch">
+    <div id="lookPad"></div>
+    <div id="stickPad"><div id="stickBase"><div id="stickKnob"></div></div></div>
+    <button class="tb" id="tPause" data-key="Escape">II</button>
+    <div id="tBtns">
+      <button class="tb big" data-key="Space">JUMP<small>hold: glide</small></button>
+      <button class="tb" data-key="ShiftLeft">DASH</button>
+      <button class="tb" data-key="ControlLeft">SLIDE<small>x2 air: slam</small></button>
+      <button class="tb" data-key="KeyE">FLIP</button>
+      <button class="tb" data-key="KeyQ">CORK</button>
+      <button class="tb" data-key="KeyF">SWING<small>hold</small></button>
+    </div>
+  </div>
   <div id="hint"><span id="lockHint">CLICK TO CAPTURE MOUSE (OR DRAG TO LOOK) &middot; </span>HOLD <kbd>SPACE</kbd> GLIDE &middot; <kbd>R</kbd> RESET &middot; <kbd>ESC</kbd> PAUSE</div>
 </div>
 
@@ -85,6 +323,12 @@
   <a class="back" href="../../">&larr; Portfolio</a>
   <span class="badge">PROTOTYPE &middot; MOVEMENT PLAYGROUND</span>
   <h1>FLOW<span>RUN</span></h1>
+  <div id="deskNote"><b>TOUCH CONTROLS ON</b> Left thumb: run. Drag anywhere else: look. Buttons on the right: jump, dash, slide, flip, corkscrew, swing. Turn your phone sideways for the best view (it's at its best with a keyboard and mouse).</div>
+  <p class="tag">Wick, a little ember imp, is running from a wall of lava. Chain <i>different</i> moves to go faster.</p>
+  <div class="quick"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> run</span><span><kbd>MOUSE</kbd> look</span><span><kbd>SPACE</kbd> jump</span><span><kbd>SHIFT</kbd> dash</span><span><kbd>CTRL</kbd> slide</span><span><kbd>E</kbd> flip</span></div>
+  <div class="row"><button class="btn play" id="startBtn">PLAY &nbsp;&middot;&nbsp; ESCAPE THE LAVA</button></div>
+  <div class="row small"><button class="btn ghost" id="dailyBtn">DAILY RUN</button><button class="btn ghost" id="roamBtn">FREE ROAM</button><button class="btn ghost" id="moreBtn">ALL MOVES &amp; SETTINGS</button></div>
+  <div id="more">
   <p class="tag">Meet Wick, a little ember imp with a flame for hair. An underworld town to run free in: Ashen City to the north, Cinder Hollow to the east, Smolderwood to the west. No timer, no pressure: climb anything, and see how many ember shards you can find.</p>
   <div class="keys">
     <div class="kc"><div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div><span>MOVE</span></div>
@@ -94,21 +338,23 @@
     <div class="kc"><div><kbd>SHIFT</kbd></div><span>DASH</span></div>
     <div class="kc"><div><kbd>CTRL</kbd> / <kbd>C</kbd></div><span>SLIDE (hold while landing: slide-hop)</span></div>
     <div class="kc"><div><kbd>CTRL</kbd><kbd>CTRL</kbd></div><span>SLAM (air)</span></div>
-    <div class="kc"><div><kbd>Q</kbd><kbd>E</kbd></div><span>CORKSCREW (carves a turn) &middot; FLIP (air, hold to wind up)</span></div>
+    <div class="kc"><div><kbd>Q</kbd></div><span>CORKSCREW (carves a turn)</span></div>
+    <div class="kc"><div><kbd>E</kbd></div><span>FLIP (air, hold to wind up)</span></div>
     <div class="kc"><div>hold <kbd>RIGHT CLICK</kbd></div><span>TAIL SWING (the ring shows what it grabs; dash or slide in to slingshot)</span></div>
     <div class="kc"><div>tap <kbd>RIGHT CLICK</kbd></div><span>TAIL ZIP &middot; <kbd>CTRL</kbd> on a swing: DIVE</span></div>
     <div class="kc"><div>run at a wall</div><span>WALL RUN (jump off for a boost)</span></div>
   </div>
   <div id="menuSlot"></div>
-  <div class="row"><button class="btn" id="startBtn">PLAY &nbsp;(ENTER)</button></div>
+  <p class="modes"><b>ESCAPE</b> &middot; an endless course and a wall of lava behind you that never stops. Chain <i>different</i> moves for style points and a bigger multiplier.<br><b>FREE ROAM</b> &middot; explore the town at your own pace and hunt for the 31 ember shards.<br><b>DAILY RUN</b> &middot; one course a day, the same for everyone. Race the ghost of your best try and share your score.</p>
   <p class="note">Ways in: wall-run along the city buildings and climb roof to roof up to the cathedral spires; slide down the steep roofs of Cinder Hollow and swing across the lava canal; climb the canopy trail and the giant elder tree in Smolderwood. 31 ember shards hide in the hard places.</p>
+  </div>
 </div>
 <div id="pause" class="screen">
   <span class="badge">PAUSED</span>
   <div id="pauseSlot"><div class="settings" id="settings">
     <label>MOUSE SENSITIVITY <input type="range" id="sens" min="0.2" max="3" step="0.05"><output id="sensV"></output></label>
     <label>VOLUME <input type="range" id="vol" min="0" max="1" step="0.01"><output id="volV"></output></label>
-    <label style="display:none">MUSIC <input type="range" id="mus" min="0" max="1" step="0.01"><output id="musV"></output></label>
+    <label>MUSIC <input type="range" id="mus" min="0" max="1" step="0.01"><output id="musV"></output></label>
   </div></div>
   <div class="row"><button class="btn" id="resumeBtn">RESUME (ESC)</button><button class="btn ghost" id="resetBtn">RESET POSITION</button><button class="btn ghost" id="quitBtn">MAIN MENU</button></div>
 </div>
@@ -171,7 +417,7 @@ const Q = { maxDpr: Math.min(devicePixelRatio, 1.5), dpr: Math.min(devicePixelRa
 // start from the quality this machine settled on last time, so a launch doesn't spend its first seconds too sharp (laggy)
 // while the auto-tuner works its way down
 try { const s = JSON.parse(localStorage.getItem("flowrunQuality") || "null"); if (s && s.dpr > 0) { Q.dpr = Math.min(Q.maxDpr, s.dpr); Q.bloom = !!s.bloom; Q.fx = s.fx !== false; } } catch {}
-const saveQuality = () => { try { localStorage.setItem("flowrunQuality", JSON.stringify({ dpr: Q.dpr, bloom: Q.bloom, fx: Q.fx })); } catch {} };
+const saveQuality = () => { if (new URLSearchParams(location.search).has("test")) return; try { localStorage.setItem("flowrunQuality", JSON.stringify({ dpr: Q.dpr, bloom: Q.bloom, fx: Q.fx })); } catch {} };
 function applyQuality() {
   renderer.setPixelRatio(Q.dpr); renderer.setSize(innerWidth, innerHeight);
   composer.setPixelRatio(Q.dpr); composer.setSize(innerWidth, innerHeight);
@@ -333,12 +579,14 @@ const PAL = { top: 0xffe2c8, side: 0x5e2748, wall: 0xff6b5b, hurdle: 0xffb14a, b
 let BATCH = null, SEG = 3;
 const batchAdd = (key, mat, geo, shadow) => { let b = BATCH.get(key); if (!b) BATCH.set(key, b = { mat, geos: [], shadow }); b.geos.push(geo); };
 function endBatch() {
+  const made = []; // returned so a piece of the endless course can be taken away again later
   for (const { mat, geos, shadow } of BATCH.values()) {
     const g = mergeGeometries(geos); for (const x of geos) x.dispose();
-    const m = new THREE.Mesh(g, mat); m.castShadow = m.receiveShadow = shadow; scene.add(m);
-    if (mat.isMeshToonMaterial) { const o = new THREE.Mesh(g, inkWorld); FX.outlines.push(o); scene.add(o); } // ink outline
+    const m = new THREE.Mesh(g, mat); m.castShadow = m.receiveShadow = shadow; scene.add(m); made.push(m);
+    if (mat.isMeshToonMaterial) { const o = new THREE.Mesh(g, inkWorld); o.visible = Q.fx; FX.outlines.push(o); scene.add(o); made.push(o); } // ink outline
   }
   BATCH = null;
+  return made;
 }
 function rblock(x0, x1, y0, y1, d0, d1, color, solid = true, r = 0.45, seg = 3, shadow = true, aoBase = y0) {
   const w = x1 - x0, h = y1 - y0, l = d1 - d0;
@@ -1309,6 +1557,9 @@ function updateSparks(dt) {
       s.life = s.max = rnd(0.2, 0.45) * (0.6 + heat * 0.7); s.ramp = p.onRamp ? p.onRamp.r : null; s.floor = ground;
     }
   } else spkAcc = 0;
+  // nothing alive and already hidden: skip the loop and the upload (most frames, when you're not sliding)
+  if (!spk.some((s) => s.life > 0)) { if (!updateSparks.idle) { spkPos.fill(-999); spkGeo.attributes.position.needsUpdate = true; updateSparks.idle = true; } return; }
+  updateSparks.idle = false;
   for (let i = 0; i < SPK; i++) {
     const s = spk[i];
     if (s.life <= 0) { spkPos[i * 3 + 1] = -999; continue; }
@@ -1324,6 +1575,62 @@ function updateSparks(dt) {
 }
 const shock = new THREE.Mesh(new THREE.RingGeometry(0.8, 1.15, 48), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffb070).multiplyScalar(2), transparent: true, side: THREE.DoubleSide, toneMapped: false }));
 shock.rotation.x = -Math.PI / 2; shock.visible = false; scene.add(shock);
+// ---- puffs: one pooled particle cloud (one draw call each) for every bit of dust and ember in the game ----
+// dust: soft ash-coloured puffs kicked up by landings, take-offs, dashes and wall kicks (bigger impact = bigger cloud)
+// embers: glowing motes flung off the top of the lava wall in the chase, so it feels like a fire front coming for you
+function makePuffs(N, additive) {
+  const pos = new Float32Array(N * 3).fill(-999), size = new Float32Array(N), alpha = new Float32Array(N), P = [];
+  for (let i = 0; i < N; i++) P.push({ life: 0, max: 1, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, s0: 1, s1: 1, g: 0, drag: 2 });
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(pos, 3)); geo.setAttribute("aSize", new THREE.BufferAttribute(size, 1)); geo.setAttribute("aAlpha", new THREE.BufferAttribute(alpha, 1));
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { uMap: { value: softDot }, uColor: { value: new THREE.Color() }, uScale: { value: 1 } },
+    vertexShader: `attribute float aSize; attribute float aAlpha; varying float vA; uniform float uScale;
+      void main() { vA = aAlpha; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_PointSize = aSize * uScale / -mv.z; gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `uniform sampler2D uMap; uniform vec3 uColor; varying float vA;
+      void main() { float a = texture2D(uMap, gl_PointCoord).a * vA; if (a < 0.01) discard; gl_FragColor = vec4(uColor, a); }`,
+    transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending });
+  const pts = new THREE.Points(geo, mat); pts.frustumCulled = false; scene.add(pts);
+  return { N, pos, size, alpha, P, geo, mat, pts, next: 0, live: 0 };
+}
+const dust = makePuffs(90, false), embers = makePuffs(140, true);
+dust.mat.uniforms.uColor.value.setHex(0x8a6a62); embers.mat.uniforms.uColor.value.setRGB(2.6, 1.0, 0.3);
+function emit(sys, x, y, z, vx, vy, vz, life, s0, s1, g = 0, drag = 2) {
+  const q = sys.P[sys.next]; sys.next = (sys.next + 1) % sys.N;
+  Object.assign(q, { x, y, z, vx, vy, vz, life, max: life, s0, s1, g, drag });
+}
+// a ring of dust at the feet: n puffs flung outward (plus some of your own momentum)
+function dustBurst(n, power, carry = 0.15) {
+  if (!Q.fx) return;
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * TAU + rnd(-0.3, 0.3), sp = power * rnd(0.6, 1.1);
+    emit(dust, p.x + Math.cos(a) * 0.3, p.y + 0.12, p.z + Math.sin(a) * 0.3, Math.cos(a) * sp + p.vx * carry, rnd(0.4, 1.4) * (0.5 + power * 0.25), Math.sin(a) * sp + p.vz * carry,
+      rnd(0.45, 0.8), rnd(0.5, 0.8) * (0.7 + power * 0.12), rnd(1.4, 2.2) * (0.7 + power * 0.15), -0.6, 3.2);
+  }
+}
+// a short puff behind you (dash, take-off)
+function dustTrail(n, power) {
+  if (!Q.fx || !p.grounded) return;
+  const h = Math.max(0.1, Math.hypot(p.vx, p.vz)), bx = -p.vx / h, bz = -p.vz / h;
+  for (let i = 0; i < n; i++) emit(dust, p.x + bx * 0.4 + rnd(-0.3, 0.3), p.y + 0.15, p.z + bz * 0.4 + rnd(-0.3, 0.3), bx * power * rnd(0.5, 1) + rnd(-1, 1), rnd(0.5, 1.5), bz * power * rnd(0.5, 1) + rnd(-1, 1),
+    rnd(0.35, 0.6), 0.5, rnd(1.2, 1.8), -0.4, 3.5);
+}
+function updatePuffs(sys, dt) {
+  const st = Math.min(dt, 0.05); let live = 0;
+  for (let i = 0; i < sys.N; i++) {
+    const q = sys.P[i];
+    if (q.life <= 0) { if (sys.pos[i * 3 + 1] !== -999) { sys.pos[i * 3 + 1] = -999; sys.alpha[i] = 0; live++; } continue; }
+    live++; q.life -= st; const dr = Math.exp(-st * q.drag);
+    q.vx *= dr; q.vz *= dr; q.vy = q.vy * dr - q.g * st;
+    q.x += q.vx * st; q.y += q.vy * st; q.z += q.vz * st;
+    const k = Math.max(0, q.life / q.max), u = 1 - k;
+    sys.pos[i * 3] = q.x; sys.pos[i * 3 + 1] = q.y; sys.pos[i * 3 + 2] = q.z;
+    sys.size[i] = q.s0 + (q.s1 - q.s0) * u; sys.alpha[i] = Math.min(1, u * 6) * k * (sys === embers ? 1 : 0.55);
+  }
+  if (live || sys.live) { sys.geo.attributes.position.needsUpdate = true; sys.geo.attributes.aSize.needsUpdate = true; sys.geo.attributes.aAlpha.needsUpdate = true; }
+  sys.live = live; sys.pts.visible = live > 0;
+  sys.mat.uniforms.uScale.value = renderer.domElement.height * 0.5 / Math.tan(camera.fov * Math.PI / 360) * 0.5;
+}
 // speed lines live in camera space so they work in any direction you run
 const lines = [], lineGeo = new THREE.CapsuleGeometry(0.025, 5, 2, 4); lineGeo.rotateX(Math.PI / 2);
 const lineGroup = new THREE.Group(); camera.add(lineGroup); scene.add(camera);
@@ -1331,12 +1638,21 @@ function resetLine(m, init) { const a = rnd(0, TAU), r = rnd(2.5, 7); m.position
 for (let i = 0; i < 46; i++) { const m = new THREE.Mesh(lineGeo, new THREE.MeshBasicMaterial({ color: 0xffe0c0, transparent: true, opacity: 0, fog: false, depthWrite: false })); lineGroup.add(m); lines.push(m); resetLine(m, true); }
 
 // ================= Audio: chill rock + soft effects =================
+// ?test in the address: a test tab (automated playtests). It makes no sound and saves nothing (bests, daily, playtest log,
+// settings, quality), so testing never touches the real player's data or ears
+const TEST_MODE = new URLSearchParams(location.search).has("test");
 let actx = null, master, musicBus, musicLP, sfxBus, windGain, windF, noiseBuf, ambBus, ambWindF, nextNote = 0, step = 0;
-function initAudio() {
-  if (actx) { if (actx.state === "suspended") actx.resume(); return; }
+// gesture = false: built at page load, ahead of time. It must stay silent until the player actually presses a key or
+// clicks: some browsers (and app-embedded browsers) let audio start without one, which played the menu music in tabs
+// nobody was looking at
+function initAudio(gesture = true) {
+  if (actx) { if (actx.state === "suspended" && gesture && !TEST_MODE && !document.hidden) actx.resume(); return; }
   const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
   actx = new AC();
-  const comp = actx.createDynamicsCompressor(); comp.threshold.value = -18; comp.ratio.value = 3; comp.connect(actx.destination);
+  if (!gesture || document.hidden) actx.suspend();
+  const comp = actx.createDynamicsCompressor(); comp.threshold.value = -18; comp.ratio.value = 3;
+  if (TEST_MODE) { const mute = actx.createGain(); mute.gain.value = 0; comp.connect(mute); mute.connect(actx.destination); actx.suspend(); } // test tabs: no sound at all
+  else comp.connect(actx.destination);
   master = actx.createGain(); master.gain.value = 0.9 * SET.vol; master.connect(comp);
   musicLP = actx.createBiquadFilter(); musicLP.type = "lowpass"; musicLP.frequency.value = 3200; musicLP.Q.value = 0.5;
   musicBus = actx.createGain(); musicBus.gain.value = SET.mus; musicBus.connect(musicLP); musicLP.connect(master);
@@ -1352,12 +1668,12 @@ function initAudio() {
   // hell ambience, always under everything: a deep rumble from the lava sea below and a slow hot wind that swells and fades
   ambBus = actx.createGain(); ambBus.gain.value = 0; ambBus.connect(master);
   const rumF = actx.createBiquadFilter(); rumF.type = "lowpass"; rumF.frequency.value = 85; rumF.Q.value = 0.7;
-  const rumG = actx.createGain(); rumG.gain.value = 0.55; src.connect(rumF); rumF.connect(rumG); rumG.connect(ambBus);
+  const rumG = actx.createGain(); rumG.gain.value = 0.12; src.connect(rumF); rumF.connect(rumG); rumG.connect(ambBus); // just a hint of floor under the music, no more constant roar
   ambWindF = actx.createBiquadFilter(); ambWindF.type = "bandpass"; ambWindF.frequency.value = 340; ambWindF.Q.value = 1.3;
   const lfo = actx.createOscillator(), lfoG = actx.createGain(); lfo.frequency.value = 0.07; lfoG.gain.value = 140; lfo.connect(lfoG); lfoG.connect(ambWindF.frequency); lfo.start();
   const swell = actx.createGain(), swellLfo = actx.createOscillator(), swellG = actx.createGain(); swell.gain.value = 0.07;
   swellLfo.frequency.value = 0.045; swellG.gain.value = 0.05; swellLfo.connect(swellG); swellG.connect(swell.gain); swellLfo.start();
-  src.connect(ambWindF); ambWindF.connect(swell); swell.connect(ambBus);
+  // (the constant hot-wind hiss is gone: the lava is heard as things that happen, crackles, pops and gouts of flame)
 }
 function tone(f, dur, type, vol, { slide = 0, at = 0, dest = null, attack = 0.005 } = {}) {
   if (!actx) return;
@@ -1384,7 +1700,16 @@ const BPM = 120;
 // Em - C - G - D. CH is also what the sfx chimes are tuned to
 const CH = [[52, 55, 59, 62], [48, 52, 55, 59], [55, 59, 62, 67], [50, 54, 57, 62]];
 const ROOT = [40, 36, 43, 38];                  // power chords voiced low and thick: E2, C2, G2, D2
-const LEAD = [64, 67, 69, 71, 74, 76, 79];      // E minor pentatonic, singing range
+// the song moves through sections (8 bars each) so it isn't one loop forever; it never climbs in pitch
+const SECTIONS = {
+  verse:  { prog: [40, 36, 43, 38], name: "verse" },  // Em C G D
+  chorus: { prog: [36, 43, 38, 40], name: "chorus" }, // C G D Em: lifts without going higher
+  bridge: { prog: [45, 40, 36, 38], name: "bridge" }, // Am Em C D: a darker turn, sparser band
+};
+const SONG = ["verse", "verse", "chorus", "bridge", "chorus"];
+const LEAD = [52, 55, 57, 59, 62, 64, 67];      // E minor pentatonic, low and warm (E3 to G4): sits under the sound effects, never shrill
+// short phrases (indices into LEAD) the lead steps through as you make moves, so your moves play a tune, not random beeps
+const PHRASES = [[3, 2, 0, 1], [1, 3, 4, 3], [4, 3, 2, 0], [0, 1, 3, 2], [2, 4, 5, 4], [5, 4, 3, 1]];
 let gtrL, gtrR, leadAmp, bassIn, drumBus, roomSend, melIdx = 3;
 function ampCurve() { // asymmetric soft clip, like a pushed tube amp
   const c = new Float32Array(2048);
@@ -1414,9 +1739,9 @@ function buildRockBuses() {
   const roomOut = actx.createGain(); roomOut.gain.value = 0.28;
   roomSend.connect(conv); conv.connect(roomOut); roomOut.connect(musicBus);
   gtrL = makeAmp(-0.75, 0.11); gtrR = makeAmp(0.75, 0.11);
-  leadAmp = makeAmp(0.1, 0.09, 3400);
+  leadAmp = makeAmp(0.1, 0.07, 2200); // a dark, warm lead tone
   const leadDelay = actx.createDelay(1), fb = actx.createGain(), dl = actx.createGain();
-  leadDelay.delayTime.value = 60 / BPM * 0.75; fb.gain.value = 0.32; dl.gain.value = 0.35;
+  leadDelay.delayTime.value = 60 / BPM * 0.75; fb.gain.value = 0.22; dl.gain.value = 0.25;
   leadAmp.connect(leadDelay); leadDelay.connect(fb); fb.connect(leadDelay); leadDelay.connect(dl); dl.connect(musicBus);
   // bass: saw + sub, lightly driven, rounded off
   bassIn = actx.createGain();
@@ -1444,10 +1769,10 @@ function gtrChord(t, root, dur, vol, mute) { // power chord, double-tracked left
 }
 function leadNote(t, n, dur) {
   const o = actx.createOscillator(), g = actx.createGain(), lfo = actx.createOscillator(), lg = actx.createGain();
-  o.type = "sawtooth"; o.frequency.setValueAtTime(midi(n - 1), t); o.frequency.exponentialRampToValueAtTime(midi(n), t + 0.05); // little slide into the note
-  lfo.frequency.value = 5.5; lg.gain.setValueAtTime(0, t); lg.gain.linearRampToValueAtTime(midi(n) * 0.012, t + dur * 0.6); // vibrato blooms in
+  o.type = "triangle"; o.frequency.setValueAtTime(midi(n - 1), t); o.frequency.exponentialRampToValueAtTime(midi(n), t + 0.06); // rounder tone, little slide into the note
+  lfo.frequency.value = 5; lg.gain.setValueAtTime(0, t); lg.gain.linearRampToValueAtTime(midi(n) * 0.008, t + dur * 0.6); // gentle vibrato blooms in
   lfo.connect(lg); lg.connect(o.frequency);
-  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.12, t + 0.01); g.gain.exponentialRampToValueAtTime(0.06, t + dur * 0.7); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.16, t + 0.02); g.gain.exponentialRampToValueAtTime(0.08, t + dur * 0.7); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   o.connect(g); g.connect(leadAmp); o.start(t); lfo.start(t); o.stop(t + dur + 0.05); lfo.stop(t + dur + 0.05);
 }
 function kick(t) {
@@ -1462,19 +1787,64 @@ function snare(t, v = 1) {
   hiss(0.14, 0.16 * v, 6000, { at: t, dest: drumBus, type: "highpass", q: 0.5 });
   tone(205, 0.11, "triangle", 0.28 * v, { slide: -45, at: t, dest: drumBus });
 }
-const hat = (t, open) => hiss(open ? 0.22 : 0.035, open ? 0.09 : 0.07, 7500, { at: t, dest: drumBus, type: "highpass", q: 0.6 });
-const crash = (t) => hiss(1.8, 0.16, 4800, { at: t, dest: drumBus, type: "highpass", q: 0.4 });
+const hat = (t, open, v = 1) => hiss(open ? 0.18 : 0.03, (open ? 0.05 : 0.035) * v, 5200, { at: t, dest: drumBus, q: 0.7 }); // soft, not a sizzle
+const crash = (t) => hiss(1.6, 0.09, 3800, { at: t, dest: drumBus, q: 0.5 });
+const pad = (t, root, dur, vol) => { for (const n of [root + 12, root + 19, root + 24]) tone(midi(n), dur, "sine", vol, { at: t, dest: musicBus, attack: dur * 0.3 }); }; // warm held chord under the band
 const tom = (t, f) => tone(f, 0.28, "sine", 0.45, { slide: -f * 0.4, at: t, dest: drumBus });
+// ---- the music follows you (not a rhythm game: nothing is judged, your moves just land "in" the song) ----
+// A move you make is queued and played on the next 8th note, so it's never more than a blink late but always in time:
+//   fresh move  -> a lead-guitar note from the chord that's playing
+//   CHAIN xN    -> an open chord stab + crash
+//   big airtime -> the kick and snare drop out while you hang in the air, and come back in with a crash when you land
+//   wipeout     -> the band chokes for a beat
+// How hard the band plays (hype) follows your flow, your speed, and in the lava chase how close the lava is.
+//   new chase zone -> the song jumps to its chorus on the next bar, with a stab to mark it (no key change: it never climbs)
+//   new best       -> a short lead riff, in time
+//   caught         -> the song drags down to half speed and goes muffled, then settles back over a couple of seconds
+const MUS = { cue: null, choke: 0, key: 0, riff: [], tempo: 1, muffle: 0, sec: 0, secBar: 0, jump: false, phrase: PHRASES[0], ph: 0, lastNote: -9 };
+function musCue(kind) { if (!MUSIC_ON) return; const rank = { note: 1, land: 2, stab: 3 }; if (!MUS.cue || rank[kind] >= rank[MUS.cue]) MUS.cue = kind; }
+function musKey(n) { if (n > 0) { MUS.jump = true; musCue("stab"); } else { MUS.sec = 0; MUS.secBar = 0; } } // zone change: on to the chorus
+function musRiff() { if (MUSIC_ON) MUS.riff = [1, 3, 4, 5].map((j) => LEAD[j]); }
+function musCaught() { MUS.tempo = 0.5; MUS.muffle = 1; MUS.riff = []; MUS.cue = null; }
 function playStep(s, t) {
-  const i = s % 16, bar = Math.floor(s / 16) % 4, f = state === "play" ? p.combo : 0, sp = state === "play" ? p.hs : 0;
-  const hype = state === "play" ? (f >= 10 ? 2 : f >= 3 || sp > 9 ? 1 : 0) : 0;
-  const r = ROOT[bar];
-  // drums: a steady rock beat; fill into every 4th bar
-  if (i === 0 || i === 8 || (i === 10 && hype >= 1) || (i === 7 && bar % 2 === 1)) kick(t);
-  if (i === 4 || i === 12) snare(t);
-  if (bar === 3 && i >= 12) { if (i === 13) snare(t, 0.6); if (i === 14) tom(t, 170); if (i === 15) tom(t, 120); }
-  else if (i % 2 === 0) hat(t, hype >= 2 && i % 4 === 2);
-  if (i === 0 && (bar === 0 || hype >= 2)) crash(t);
+  const i = s % 16, f = state === "play" ? p.combo : 0, sp = state === "play" ? p.hs : 0;
+  // song position: 8 bars per section, then on to the next (or straight to a chorus when a zone change asked for it)
+  if (i === 0) {
+    MUS.secBar++;
+    if (MUS.jump) { MUS.jump = false; MUS.sec = SONG.indexOf("chorus"); MUS.secBar = 0; }
+    else if (MUS.secBar >= 8) { MUS.sec = (MUS.sec + 1) % SONG.length; MUS.secBar = 0; }
+    if (MUS.secBar % 2 === 0) { MUS.phrase = PHRASES[Math.floor(Math.random() * PHRASES.length)]; MUS.ph = 0; } // a fresh phrase every 2 bars
+  }
+  const SEC = SECTIONS[SONG[MUS.sec]], bar = MUS.secBar % 4, bridge = SEC === SECTIONS.bridge, lastBar = MUS.secBar === 7;
+  const lavaNear = MODE === "escape" && state === "play" && ESC.wallZ - p.z < 14;
+  let hype = state === "play" ? (f >= 10 || lavaNear ? 2 : f >= 3 || sp > 9 || MODE === "escape" ? 1 : 0) : -1;
+  if (bridge && hype > 1 && !lavaNear) hype = 1;                     // the bridge breathes a little
+  const tr = 0, r = SEC.prog[bar];
+  if (MUS.riff.length && i % 2 === 0) leadNote(t, MUS.riff.shift(), MUS.riff.length ? 0.3 : 1.0);
+  if (MUS.choke > 0) { MUS.choke--; return; }                       // wipeout: a beat of silence
+  if (hype < 0) {                                                    // menu / pause / game over: the band idles, quietly
+    if (i === 0) { gtrChord(t, r, 2.6, 0.05); pad(t, r, 2.2, 0.025); }
+    if (i % 8 === 0) { tone(midi(r), 1.2, "sine", 0.3, { at: t, dest: bassIn, attack: 0.02 }); }
+    if (i % 8 === 4) hat(t, false, 0.7);
+    return;
+  }
+  const hang = state === "play" && !p.grounded && p.airT > 0.6;      // hang time: drums drop out while you're airborne
+  // the move you just made, played on this 8th note: the next note of the current phrase, at most one per beat
+  if (MUS.cue && i % 2 === 0) {
+    const c = MUS.cue; MUS.cue = null;
+    if (c === "note" && s - MUS.lastNote >= 4) { MUS.lastNote = s; const j = MUS.phrase[MUS.ph % MUS.phrase.length]; MUS.ph++; leadNote(t, LEAD[j], 0.55); }
+    else if (c === "stab") { gtrChord(t, r, 1.2, 0.09); crash(t); kick(t); pad(t, r, 1.6, 0.03); }
+    else if (c === "land") { crash(t); kick(t); }
+  }
+  if (i === 0 && hype >= 1) pad(t, r, 2.0, bridge ? 0.035 : 0.02);   // a warm chord bed under the guitars
+  // drums: a steady rock beat; a fill into each section change
+  if (!hang) {
+    if (i === 0 || i === 8 || (i === 10 && hype >= 1) || (i === 7 && bar % 2 === 1)) kick(t);
+    if (i === 4 || i === 12) snare(t, bridge ? 0.7 : 1);
+  }
+  if ((lastBar || bar === 3 && hype >= 2) && i >= 12 && !hang) { if (i === 13) snare(t, 0.6); if (i === 14) tom(t, 170); if (i === 15) tom(t, 120); }
+  else if (hype >= 2 ? i % 2 === 0 : i % 4 === 0) hat(t, hype >= 2 && i % 8 === 6, i % 4 === 0 ? 1 : 0.6); // quarter-note hats until you're really flowing
+  if (i === 0 && MUS.secBar === 0 && !hang) crash(t);                 // a crash only to mark a new section
   // bass locked to the guitar: 8ths on the root, up to the octave on the "and of 4"
   if (i % 2 === 0) {
     const n = i === 14 && bar % 2 === 1 ? r + 12 : r;
@@ -1492,17 +1862,17 @@ function playStep(s, t) {
     if (i % 2 === 0) gtrChord(t, r, i % 8 === 0 ? 0.6 : 0.3, i % 4 === 0 ? 0.095 : 0.08);
   }
   // lead guitar: a slow, singing line once you're flowing
-  if (hype >= 1 && (i === 0 || i === 6 || (hype >= 2 && (i === 10 || i === 12))) && Math.random() < 0.85) {
-    melIdx = clamp(melIdx + Math.floor(rnd(-2, 3)), 0, LEAD.length - 1);
-    leadNote(t, LEAD[melIdx], i === 0 ? 0.9 : 0.45);
+  // (sparse now: most lead notes come from your own moves)
+  if (hype >= 2 && i === 0 && s - MUS.lastNote >= 8 && Math.random() < 0.5) { // a long held note now and then, from the same phrase
+    MUS.lastNote = s; leadNote(t, LEAD[MUS.phrase[MUS.ph++ % MUS.phrase.length]], 1.1);
   }
 }
-const MUSIC_ON = false; // music switched off for now (set true to bring it back, and un-hide the MUSIC slider)
+const MUSIC_ON = true;
 setInterval(() => {
-  if (!MUSIC_ON || !actx || !gtrL) return;
+  if (!MUSIC_ON || !actx || !gtrL || actx.state !== "running") return; // paused: queue nothing
   if (nextNote < actx.currentTime + 0.01) nextNote = actx.currentTime + 0.05;
   while (nextNote < actx.currentTime + 0.12) {
-    const len = 60 / BPM / 4;
+    const len = 60 / BPM / 4 / MUS.tempo;
     playStep(step, Math.max(actx.currentTime + 0.005, nextNote + (Math.random() - 0.5) * 0.004));
     nextNote += len; step++;
   }
@@ -1527,6 +1897,18 @@ const sfx = {
   ready: () => hiss(0.07, 0.035, 4200, { to: 6500, q: 1.5 }),                                                                             // tail flick: swing ready
   deny: () => { tone(110, 0.08, "sine", 0.05, { slide: -30 }); hiss(0.05, 0.02, 600, { type: "lowpass" }); },                              // nothing to grab / no swing
   surge: (i) => { tone(48 - i * 3, 0.9 + i * 0.2, "sine", 0.1 + i * 0.03, { slide: 10, attack: 0.25 }); hiss(0.9 + i * 0.2, 0.05 + 0.01 * i, 160, { to: 900, q: 0.6, attack: 0.3 }); }, // combo milestone: air pressure swells
+  // the comic-callout hits: mid-range on purpose (a laptop speaker can't play the deep stuff, and the lava roar buries it)
+  punch: (k = 1, at = 0) => { const n = at || (actx && actx.currentTime); if (!n) return;
+    hiss(0.05, 0.32 * k, 1800, { q: 1.2, at: n });                                   // the smack
+    hiss(0.03, 0.18 * k, 5000, { type: "highpass", at: n });                         // crack on top
+    tone(220, 0.22, "triangle", 0.3 * k, { slide: -150, at: n });                    // body: a pitch-dropping thwack you can hear on any speaker
+    tone(90, 0.3, "sine", 0.25 * k, { slide: -40, at: n });                          // weight underneath, for headphones
+    hiss(0.3, 0.12 * k, 700, { to: 2600, q: 0.8, attack: 0.02, at: n + 0.03 }); },   // air whipping after it
+  chain: (m) => { const k = 0.8 + 0.06 * Math.min(m, 6); sfx.punch(k); if (m >= 3) sfx.punch(k * 0.8, actx && actx.currentTime + 0.11); }, // CHAIN xN: higher chains hit twice
+  close: () => { hiss(0.55, 0.3, 3200, { to: 500, q: 0.9, attack: 0.01 }); hiss(0.4, 0.14, 6000, { type: "highpass", attack: 0.01 });  // a searing hiss rushing past
+    tone(260, 0.35, "sawtooth", 0.06, { slide: -180 }); tone(80, 0.45, "sine", 0.2, { slide: -30, attack: 0.03 }); },
+  mark: () => { const n = actx && actx.currentTime; if (!n) return; sfx.punch(1.1); hiss(0.9, 0.16, 400, { to: 1800, q: 0.6, attack: 0.15, at: n + 0.05 }); tone(150, 0.6, "triangle", 0.14, { slide: -90, at: n + 0.02 }); }, // distance milestone: a big hit and a rising rush
+  best: () => { const n = actx && actx.currentTime; if (!n) return; sfx.punch(1.1); sfx.punch(1, n + 0.12); sfx.punch(1.2, n + 0.26); }, // NEW BEST: a triple hit
   ebb: () => hiss(0.6, 0.035, 900, { to: 250, q: 0.7, attack: 0.05 }),                                                                    // flow fading: a soft exhale
   beep: (hi) => tone(hi ? 1046 : 523, hi ? 0.5 : 0.18, "sine", 0.12),
   finish: () => [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, 0.5, "triangle", 0.07, { at: actx && actx.currentTime + i * 0.08 })),
@@ -1555,7 +1937,8 @@ addEventListener("keydown", (e) => {
   if (e.repeat) return;
   keys[e.code] = true;
   initAudio();
-  if (state === "menu") { if (e.code === "Enter") startPlay(); return; }
+  if (state === "menu") { if (e.code === "Enter") startEscape(); return; }
+  if (state === "over") { if (e.code === "Enter" || e.code === "KeyR" || e.code === "Space") startEscape(ESC.daily); else if (e.code === "Escape") toMenu(); return; }
   if (state === "pause") { if (e.code === "Escape") resume(); return; }
   if (e.code === "Escape") return pauseGame();
   if (e.code === "Space") {
@@ -1578,7 +1961,17 @@ addEventListener("keyup", (e) => {
 });
 // Mouse look: captures the mouse when the browser allows it; otherwise (or until then) hold a button and drag to look.
 let drag = null, lockFailed = false;
-const tryLock = () => { if (lockFailed) return; try { const r = cv.requestPointerLock(); if (r && r.catch) r.catch(() => { lockFailed = true; updateLockHint(); }); } catch { lockFailed = true; updateLockHint(); } };
+// raw mouse input when the browser offers it (unadjustedMovement): skips Windows pointer acceleration, and avoids the
+// Chromium bug where high-polling-rate mice now and then report one huge jump that snaps the camera
+const tryLock = () => {
+  if (lockFailed) return;
+  const plain = () => { try { const r = cv.requestPointerLock(); if (r && r.catch) r.catch(() => { lockFailed = true; updateLockHint(); }); } catch { lockFailed = true; updateLockHint(); } };
+  try { const r = cv.requestPointerLock({ unadjustedMovement: true }); if (r && r.catch) r.catch(plain); else if (!r) plain(); } catch { plain(); }
+};
+// spike filter: right after the mouse is captured, and whenever one movement is wildly bigger than the recent ones,
+// the reading is a glitch (not your hand), so it is dropped instead of whipping the camera round
+const MV = { avg: 8, skip: 0 };
+document.addEventListener("pointerlockchange", () => { MV.skip = 2; MV.avg = 8; });
 function updateLockHint() {
   $("lockHint").style.display = locked() ? "none" : "";
   $("lockHint").innerHTML = lockFailed ? "DRAG MOUSE TO LOOK &middot; " : "CLICK TO CAPTURE MOUSE (OR DRAG TO LOOK) &middot; ";
@@ -1597,7 +1990,11 @@ addEventListener("mouseup", (e) => {
 });
 addEventListener("mousemove", (e) => {
   let dx, dy;
-  if (locked()) { dx = e.movementX; dy = e.movementY; }
+  if (locked()) { dx = e.movementX; dy = e.movementY;
+    const m = Math.hypot(dx, dy);
+    if (MV.skip > 0) { MV.skip--; return; }
+    if (m > 140 && m > MV.avg * 7) return;
+    MV.avg = Math.max(4, MV.avg * 0.85 + m * 0.15); }
   else if (drag) { dx = e.clientX - drag.x; dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY; drag.moved += Math.abs(dx) + Math.abs(dy); }
   else return;
   camYaw -= dx * 0.0024 * SET.sens; camPitch = clamp(camPitch + dy * 0.0022 * SET.sens, -0.25, 1.15); lastMouse = clock;
@@ -1611,14 +2008,17 @@ document.addEventListener("pointerlockchange", () => {
 document.addEventListener("pointerlockerror", () => { lockFailed = true; updateLockHint(); });
 addEventListener("contextmenu", (e) => e.preventDefault());
 addEventListener("blur", () => { for (const k in keys) keys[k] = false; });
-$("startBtn").onclick = () => startPlay();
+$("startBtn").onclick = () => startEscape();
+$("dailyBtn").onclick = () => startEscape(true);
+$("roamBtn").onclick = () => { if (MODE === "escape") leaveEscape(); startPlay(); };
+$("moreBtn").onclick = () => { const on = $("menu").classList.toggle("more"); $("moreBtn").textContent = on ? "HIDE MOVES" : "ALL MOVES & SETTINGS"; if (on) $("more").scrollIntoView({ behavior: "smooth", block: "start" }); };
 // ---- settings: sensitivity + volume, saved on this device ----
 const SET = { sens: 1, vol: 0.8, mus: 0.8 };
 try { Object.assign(SET, JSON.parse(localStorage.getItem("flowrunSettings") || "{}")); } catch {}
 function applySettings() {
   $("sensV").textContent = SET.sens.toFixed(2) + "x"; $("volV").textContent = Math.round(SET.vol * 100) + "%"; $("musV").textContent = Math.round(SET.mus * 100) + "%";
   if (actx) { master.gain.value = 0.9 * SET.vol; musicBus.gain.value = SET.mus; }
-  try { localStorage.setItem("flowrunSettings", JSON.stringify(SET)); } catch {}
+  if (!TEST_MODE) try { localStorage.setItem("flowrunSettings", JSON.stringify(SET)); } catch {}
 }
 for (const [id, key] of [["sens", "sens"], ["vol", "vol"], ["mus", "mus"]]) { const el = $(id); el.value = SET[key]; el.oninput = () => { SET[key] = +el.value; applySettings(); }; }
 applySettings();
@@ -1626,7 +2026,74 @@ $("menuSlot").appendChild($("settings"));
 $("resumeBtn").onclick = () => resume();
 $("resetBtn").onclick = () => { resume(); respawn(true); };
 $("quitBtn").onclick = () => toMenu();
+// ---- touch controls: phones and tablets ----
+// The move buttons just press and release the same keys the keyboard uses, so every move (hold to glide, double-tap
+// slide in the air to slam, hold swing) works exactly the same. The stick floats: it appears under your left thumb.
+const TOUCH = { on: false, mx: 0, my: 0, stickId: null, sx: 0, sy: 0, lookId: null, lx: 0, ly: 0 };
+function enableTouch() { if (TOUCH.on) return; TOUCH.on = true; document.body.classList.add("touch"); }
+if (matchMedia("(hover: none) and (pointer: coarse)").matches || new URLSearchParams(location.search).has("touch")) enableTouch(); // ?touch: preview the phone controls on a computer
+addEventListener("touchstart", enableTouch, { passive: true, once: true });
+{
+  const press = (code, down) => dispatchEvent(new KeyboardEvent(down ? "keydown" : "keyup", { code }));
+  const cap = (el, id) => { try { el.setPointerCapture(id); } catch {} };
+  // pause button
+  const pb = $("tPause");
+  pb.addEventListener("pointerdown", (e) => { e.preventDefault(); press("Escape", true); });
+  // the move cluster: each touch presses the nearest button within reach (a ring of slack around every button, so a
+  // slightly-off thumb still lands), and sliding the thumb onto another button lets go of the first and presses the
+  // next (jump -> slide, flip -> dash...). A little stickiness stops a held button (glide, swing) dropping if your thumb drifts
+  const clus = $("tBtns"), btns = [...clus.querySelectorAll(".tb")], held = new Map(); // pointerId -> button
+  const hit = (x, y, cur) => {
+    let best = null, bd = 1e9;
+    for (const b of btns) {
+      const r = b.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, rad = r.width / 2;
+      const d = Math.hypot(x - cx, y - cy) - rad - (b === cur ? 22 : 12); // slack: 12 px round every button, 22 for the one you're holding
+      if (d < 0 && d < bd) { bd = d; best = b; }
+    }
+    return best;
+  };
+  const setHeld = (id, b) => {
+    const old = held.get(id);
+    if (old === b) return;
+    if (old) { held.delete(id); if (![...held.values()].includes(old)) { old.classList.remove("down"); press(old.dataset.key, false); } }
+    if (b) { held.set(id, b); if (!b.classList.contains("down")) { b.classList.add("down"); press(b.dataset.key, true); if (navigator.vibrate && navigator.userActivation?.hasBeenActive) try { navigator.vibrate(8); } catch {} } } // a tiny buzz on phones that support it
+  };
+  clus.addEventListener("pointerdown", (e) => { e.preventDefault(); cap(clus, e.pointerId); initAudio(); setHeld(e.pointerId, hit(e.clientX, e.clientY, null)); });
+  clus.addEventListener("pointermove", (e) => {
+    if (e.pointerType === "mouse" && e.buttons === 0) return; // a mouse just hovering
+    const cur = held.get(e.pointerId) || null, b = hit(e.clientX, e.clientY, cur);
+    if (b && b !== cur) setHeld(e.pointerId, b); // slid onto another button (drifting into a gap keeps the current one held)
+  });
+  for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) clus.addEventListener(ev, (e) => setHeld(e.pointerId, null));
+  const pad = $("stickPad"), base = $("stickBase"), knob = $("stickKnob"), R = 50;
+  const stickReset = () => { TOUCH.stickId = null; TOUCH.mx = TOUCH.my = 0; base.classList.remove("on"); base.style.left = ""; base.style.top = ""; base.style.bottom = ""; knob.style.transform = ""; };
+  pad.addEventListener("pointerdown", (e) => {
+    e.preventDefault(); if (TOUCH.stickId !== null) return; cap(pad, e.pointerId); initAudio();
+    TOUCH.stickId = e.pointerId; TOUCH.sx = e.clientX; TOUCH.sy = e.clientY;
+    const r = pad.getBoundingClientRect(); // the stick appears right under your thumb
+    base.classList.add("on"); base.style.left = (e.clientX - r.left) + "px"; base.style.top = (e.clientY - r.top) + "px"; base.style.bottom = "auto";
+  });
+  pad.addEventListener("pointermove", (e) => {
+    if (e.pointerId !== TOUCH.stickId) return;
+    let dx = e.clientX - TOUCH.sx, dy = e.clientY - TOUCH.sy; const m = Math.hypot(dx, dy);
+    if (m > R) { dx *= R / m; dy *= R / m; }
+    TOUCH.mx = dx / R; TOUCH.my = -dy / R; knob.style.transform = `translate(${dx}px, ${dy}px)`;
+  });
+  for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) pad.addEventListener(ev, (e) => { if (e.pointerId === TOUCH.stickId) stickReset(); });
+  // look: drag anywhere that isn't the stick or a button
+  const look = $("lookPad");
+  look.addEventListener("pointerdown", (e) => { e.preventDefault(); if (TOUCH.lookId !== null) return; cap(look, e.pointerId); TOUCH.lookId = e.pointerId; TOUCH.lx = e.clientX; TOUCH.ly = e.clientY; initAudio(); });
+  look.addEventListener("pointermove", (e) => {
+    if (e.pointerId !== TOUCH.lookId) return;
+    const dx = e.clientX - TOUCH.lx, dy = e.clientY - TOUCH.ly; TOUCH.lx = e.clientX; TOUCH.ly = e.clientY;
+    camYaw -= dx * 0.0055 * SET.sens; camPitch = clamp(camPitch + dy * 0.0045 * SET.sens, -0.25, 1.15); lastMouse = clock;
+  });
+  for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) look.addEventListener(ev, (e) => { if (e.pointerId === TOUCH.lookId) TOUCH.lookId = null; });
+  // leaving play (pause, game over, menu): let go of everything so nothing stays held
+  window.__touchRelease = () => { stickReset(); TOUCH.lookId = null; held.clear(); for (const b of document.querySelectorAll("#touch .tb.down")) { b.classList.remove("down"); press(b.dataset.key, false); } };
+}
 function pauseGame() {
+  if (window.__touchRelease) __touchRelease();
   state = "pause"; for (const k in keys) keys[k] = false; drag = null;
   if (locked()) document.exitPointerLock();
   $("pauseSlot").appendChild($("settings")); $("pause").classList.add("show");
@@ -1635,18 +2102,45 @@ function resume() { $("pause").classList.remove("show"); state = "play"; tryLock
 
 function pop(text, cls = "") {
   const el = document.createElement("div"); el.className = "pop " + cls; el.textContent = text;
-  $("pops").appendChild(el); setTimeout(() => el.remove(), 1000);
+  $("pops").appendChild(el); setTimeout(() => el.remove(), 1200);
   while ($("pops").children.length > 3) $("pops").firstChild.remove();
+}
+// the district name, top centre, carved in serif: shows for a few seconds when you walk into a new one
+let zoneTO = 0;
+function zoneBanner(name) {
+  const z = $("zone"); z.textContent = name; z.classList.add("show");
+  clearTimeout(zoneTO); zoneTO = setTimeout(() => z.classList.remove("show"), 2600);
 }
 // combo milestones get a low air-pressure swell (felt more than heard); the bigger the milestone, the deeper
 const FLOW_MARKS = [10, 25, 50, 100, 200];
+// Flow rewards VARIETY: a move you did in your last two moves still shows, dimmed, but adds nothing to the chain
+// (it keeps the chain alive for a moment though). Every 5 in the chain raises the multiplier. In Escape, each fresh
+// move scores style points times the multiplier, and pushes the lava back a little.
+const flowMult = () => 1 + Math.floor((p.combo || 0) / 5);
 function flow(n, label, cls) {
-  const before = p.combo; p.combo += n; p.comboT = 3.2; if (label) pop(label, cls);
+  const key = label ? label.replace(/[^A-Z ]/g, "").trim() : "";
+  p.recent = p.recent || [];
+  const counts = key && !/SHARD/.test(key); // every move can go stale now, tricks included (only picking up shards can't)
+  const stale = counts && p.recent.includes(key);
+  if (counts) { p.recent.push(key); if (p.recent.length > 2) p.recent.shift(); }
+  if (stale) { pop(label, "stale"); p.comboT = Math.max(p.comboT, 1.2); recEv("stale:" + key); return; }
+  if (key) recEv("move:" + key);
+  if (key && !/^(SLIDE|DASH)/.test(key)) { p.lastHopT = -9; p.lastDashT = -9; } // any other (fresh) move resets the slide-hop and dash spam counts
+  const before = p.combo; p.combo += n; p.comboT = 3.2;
+  const mult = flowMult();
+  if (MODE === "escape" && state === "play" && n > 0) {
+    const pts = n * 5 * mult; ESC.bonus += pts; ESC.wallZ += n * 1.5;
+    if (label) pop(label + "  +" + pts, cls);
+  } else if (label) pop(label, cls);
+  if (Math.floor(p.combo / 5) > Math.floor(before / 5)) { pop("CHAIN x" + flowMult(), "gold"); sfx.chain(flowMult()); musCue("stab"); }
+  else if (n > 0) musCue("note");
+  if (MODE === "escape") ESC.maxChain = Math.max(ESC.maxChain || 0, p.combo);
   const mk = FLOW_MARKS.findIndex((m) => before < m && p.combo >= m); if (mk >= 0) sfx.surge(mk);
 }
 // movement input, relative to where the camera looks
 function wishDir() {
-  const f = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0), s = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
+  let f = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0), s = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
+  if (!f && !s && TOUCH.on && Math.hypot(TOUCH.mx, TOUCH.my) > 0.22) { f = TOUCH.my; s = TOUCH.mx; } // the touch stick (any angle)
   if (!f && !s) return null;
   const x = -Math.sin(camYaw) * f + Math.cos(camYaw) * s, z = -Math.cos(camYaw) * f - Math.sin(camYaw) * s, l = Math.hypot(x, z);
   return { x: x / l, z: z / l };
@@ -1654,7 +2148,38 @@ function wishDir() {
 const fwd = () => ({ x: -Math.sin(p.facing), z: -Math.cos(p.facing) });
 // speed boosts have ceilings: cheap, spammable moves (dash, slide) can only take you so far;
 // the big speeds come from skill and terrain (slopes, slams, tricks, rolls off big drops, swings)
-function addSpeed(n, ceil = MAXS) {
+// MOVE FATIGUE (one rule for every move that gives speed): a move is judged against your last three speed moves (from
+// the last 8 s). Same move just before: +2 wear; two moves back: +1; three back: +0.5. Wear 0 = the full boost; every
+// point of wear takes half of it away, so:
+//   the same move again and again ....... no boost, and it bleeds off the speed you have above a run
+//   two moves back and forth ............ half the boost, and it can't push you past ~16 (a run is 12)
+//   three moves in rotation ............. three quarters, up to ~21
+//   four or more different moves ........ everything, up to the move's full ceiling
+function useMove(key) {
+  const h0 = p.moveHist || (p.moveHist = []);
+  if (p.fatStamp === clock && p.fatKey === key) return p.fatMult; // one move can add speed in two steps: count it once
+  const hist = h0.filter((m) => clock - m.t < 8).slice(-3).reverse(); // most recent first
+  let wear = 0; hist.forEach((m, i) => { if (m.k === key) wear += [2, 1, 0.5][i]; });
+  if (wear >= 2) { const h = Math.hypot(p.vx, p.vz); if (h > RUN) { const k = (RUN + (h - RUN) * 0.8) / h; p.vx *= k; p.vz *= k; } } // spammed: bleed speed
+  h0.push({ k: key, t: clock }); if (h0.length > 6) h0.shift();
+  p.fatStamp = clock; p.fatKey = key; p.fatMult = Math.max(0, 1 - wear * 0.5);
+  if (wear > 0) wornHint(key, wear);
+  return p.fatMult;
+}
+// tell the player WHY a move gave less: a small inked tag under the callouts ("FLIP WORN · MIX IT UP")
+const MOVE_NAMES = { "BURST": "TRICK BURST", "TRICK": "AIR TRICKS" };
+let wornTO = 0;
+function wornHint(key, wear) {
+  if (state !== "play") return;
+  recEv("worn:" + key + (wear >= 2 ? " (spam)" : ""));
+  const el = $("worn"), name = MOVE_NAMES[key] || key;
+  el.innerHTML = wear >= 2 ? `<b>${name}</b> SPAMMED &middot; NO BOOST` : `<b>${name}</b> WORN &middot; MIX IT UP`;
+  el.className = "show " + (wear >= 2 ? "spam" : "");
+  clearTimeout(wornTO); wornTO = setTimeout(() => el.className = "", 1600);
+}
+function addSpeed(n, ceil = MAXS, key = null) {
+  // a worn move gives less AND can't push you as high: half-fresh tops out around 18, spammed can't go past a run
+  if (key) { const m = useMove(key); n *= m; ceil = RUN + (ceil - RUN) * m * m; }
   const h = Math.hypot(p.vx, p.vz);
   if (h < 0.5) { const f = fwd(); p.vx = f.x * n; p.vz = f.z * n; return; }
   if (h >= ceil) return;
@@ -1671,12 +2196,17 @@ function dash() {
   if (p.trick && p.dashCD <= 0 && (p.grounded || p.airDash)) { p.trick = null; p.trickNext = null; p.wind = 0; } // and a half-done trick, cleanly
   if (p.swing || p.dashCD > 0 || p.stumbleT > 0 || !(p.grounded || p.airDash)) { p.dashBuf = 0.2; return; } // remembered for a moment
   p.dashBuf = 0;
-  const pre = p.dashT > 0 ? p.dashKeep : p.hs;
-  const d = wishDir() || fwd(), sp = Math.min(MAXS, Math.max(pre, RUN) + 9);
+  // dash fatigue: dash after dash after dash (with nothing different in between) wears out. Each repeat bursts weaker and
+  // you come out of it slower, so a dash > dash-jump > air dash > glide loop can't carry you; any other fresh move resets it
+  const rep = p.dashRep = clock - (p.lastDashT ?? -9) < 2.5 ? Math.min((p.dashRep || 0) + 1, 6) : 0; p.lastDashT = clock;
+  const tired = Math.max(0, rep - 1);                   // the first two dashes in a row are free (ground dash + air dash)
+  recEv(tired ? "dash:tired" + tired : "dash");
+  const pre = (p.dashT > 0 ? p.dashKeep : p.hs) * (tired ? Math.pow(0.85, tired) : 1);
+  const d = wishDir() || fwd(), sp = Math.min(MAXS, Math.max(pre, RUN) + 9 * Math.pow(0.6, tired));
   p.vx = d.x * sp; p.vz = d.z * sp;
-  p.dashKeep = Math.max(pre, Math.min(pre + 3, DASH_KEEP)); // the speed you come out of the dash with
+  p.dashKeep = tired ? Math.max(RUN, Math.min(pre, DASH_KEEP - tired * 2.5)) : Math.max(pre, Math.min(pre + 3, DASH_KEEP)); // the speed you come out of the dash with
   p.dashT = 0.18; p.dashGround = p.grounded; p.dashCD = 0.5; p.fovKick = 1; runner.sqV -= 3; p.momT = 0.8; // momentum: swing soon after and it slingshots
-  if (!p.grounded) { p.airDash = false; p.vy = Math.max(p.vy, 0); }
+  if (!p.grounded) { p.airDash = false; p.vy = Math.max(p.vy, 0); } else dustTrail(7, 5);
   sfx.dash();
 }
 // tail grapple: hold F and Wick's tail grabs the nearest surface (any block, wall, pillar, post, ledge or ring) and acts as a
@@ -1802,7 +2332,7 @@ function swingStep(dt) {
   if (s.down && !s.up && p.vy > 0.5) { // bottom of the arc: fastest point
     s.up = true; sfx.whoosh(s.mom ? 1.4 : 1); p.fovKick = Math.max(p.fovKick, 0.9);
     // slingshot: dash or slide into a swing and the speed you brought is whipped round the bottom with interest
-    if (s.mom) { s.in = Math.max(s.in, Math.hypot(p.vx, p.vz)) + 4; addSpeed(4, 30); flow(1, "SLINGSHOT", "gold"); p.fovKick = 1.3; runner.sqV -= 5; s.mom = false; }
+    if (s.mom) { s.in = Math.max(s.in, Math.hypot(p.vx, p.vz)) + 4; addSpeed(4, 30, "SLINGSHOT"); flow(1, "SLINGSHOT", "gold"); p.fovKick = 1.3; runner.sqV -= 5; s.mom = false; }
   }
   const lowY = a.y - s.L; s.rise = ((p.y + 1.0) - lowY) / s.L;          // 0 at the bottom of the arc, ~0.3 at 45 degrees up
   // YOU choose when to let go (release F, or jump). Early = long and flat, late = high. Hang on to the top and it lets go
@@ -1833,20 +2363,20 @@ function releaseSwing(jumped, auto) {
   p.cutOK = false; p.airDash = true; // a dash is ready the moment you let go
   if (auto) p.floatT = 0.2; // floated off the top: a short hang before you fall
   if (perfect) {
-    addSpeed(4, 26); p.vy += 2.5; flow(2, "PERFECT RELEASE", "gold"); sfx.perfect(); p.fovKick = Math.max(p.fovKick, 1.2); runner.sqV -= 6;
-  } else if (s.t > 0.35) { addSpeed(1, 24); flow(1, "SWING", "gold"); sfx.jump(); p.fovKick = Math.max(p.fovKick, 0.6); runner.sqV -= 4; }
+    addSpeed(4, 26, "SWING"); p.vy += 2.5; flow(2, "PERFECT RELEASE", "gold"); sfx.perfect(); p.fovKick = Math.max(p.fovKick, 1.2); runner.sqV -= 6;
+  } else if (s.t > 0.35) { addSpeed(1, 24, "SWING"); flow(1, "SWING", "gold"); sfx.jump(); p.fovKick = Math.max(p.fovKick, 0.6); runner.sqV -= 4; }
   p.flingT = 0.35; // stretch-out pose
 }
 function crouch() {
   // C on a swing: let go and dive, keeping your speed, straight down into a slam slide (Deadlock-style crouch dismount)
   // (also counts for a moment after the swing let go by itself, since most swings are over in about half a second)
-  if (p.swing || (!p.grounded && !p.slam && clock - (p.swingEndT ?? -9) < 0.45)) { releaseSwing(false); p.slam = true; p.slamY = p.y; endDash(); p.vy = Math.min(p.vy, -16); addSpeed(2, 26); pop("SWING DIVE", "gold"); p.lastC = clock; p.gliding = false; return; }
+  if (p.swing || (!p.grounded && !p.slam && clock - (p.swingEndT ?? -9) < 0.45)) { releaseSwing(false); p.slam = true; p.slamY = p.y; endDash(); p.vy = Math.min(p.vy, -16); addSpeed(2, 26, "SLAM"); pop("SWING DIVE", "gold"); p.lastC = clock; p.gliding = false; return; }
   if (p.grounded) {
     if (p.slideT <= 0 && p.rollT <= 0 && clock - p.landT < 0.12 && p.landImpact > 10 && p.hs > 3) { roll(p.landImpact); return; } // late roll: up to 0.12 s after landing
     if (p.slideT <= 0 && p.hs > 4) {
       const fromDash = p.dashT > 0; if (fromDash) endDash();
-      p.slideT = 0.8; addSpeed(1.5, 19); sfx.slide(); runner.sqV += 4;
-      if (fromDash) { addSpeed(2, 19); flow(1, "DASH SLIDE"); }
+      p.slideT = 0.8; addSpeed(1.5, 19, "SLIDE"); sfx.slide(); runner.sqV += 4;
+      if (fromDash) { addSpeed(2, 19, "SLIDE"); flow(1, "DASH SLIDE"); }
     }
     return;
   }
@@ -1859,7 +2389,7 @@ const TRICK_DUR = { spin: 0.42, flip: 0.55 };
 function trickBurst(type) {
   const w = Math.min((p.wind || 0) * 1.5, 2.2); p.wind = 0;
   if (w < 0.4) return;
-  addSpeed(0.8 + w * 1.2, 26); p.fovKick = Math.max(p.fovKick, 0.5 + w * 0.25); runner.sqV -= 3 + w * 2;
+  addSpeed(0.5 + w * 0.7, 24, "BURST"); // flip and corkscrew bursts wear as one move p.fovKick = Math.max(p.fovKick, 0.5 + w * 0.25); runner.sqV -= 3 + w * 2;
   shock.visible = true; shock.position.set(p.x, p.y + 0.9, p.z); shock.scale.setScalar(0.6); shock.userData.t = 0;
   const name = type === "spin" ? "CORKSCREW" : "FLIP";
   pop(w > 1.6 ? "MAX " + name : name + " BURST", "gold"); sfx.dash();
@@ -1879,8 +2409,10 @@ function overlaps(x, y, z, h) {
   return null;
 }
 // landing roll: a forward roll that turns the fall into speed (bigger drop = bigger boost)
-function roll(impact) {
-  p.slideT = 0.8; p.rollT = 0.42; p.slideBuf = 0; addSpeed(2.5 + clamp((impact - 12) * 0.25, 0, 5), 26); flow(impact > 18 ? 2 : 1, impact > 18 ? "BIG ROLL" : "ROLL"); sfx.slide(); runner.sqV += 3;
+// paid: speed a trick already gave on this same landing. One landing pays one bonus: the roll only tops it up to its own size
+function roll(impact, paid = 0) {
+  p.slideT = 0.8; p.rollT = 0.42; p.slideBuf = 0;
+  const b = 2 + clamp((impact - 12) * 0.2, 0, 3) - paid; if (b > 0.2) addSpeed(b, 22, "ROLL"); flow(impact > 18 ? 2 : 1, impact > 18 ? "BIG ROLL" : "ROLL"); sfx.slide(); runner.sqV += 3;
 }
 // fromTrick: a trick only refunds the swing ONCE per jump (else swing, flip, swing, flip... forever); landing or a wall resets that
 function refillSwing(fromTrick) {
@@ -1895,7 +2427,10 @@ function onLand(impact = 0) {
   p.landT = clock; p.landImpact = impact; p.wind = 0;
   camDipV -= clamp((impact - 6) * 0.22, 0, 5); // the camera dips with the impact
   const wasSlam = p.slam;
-  runner.sqV += clamp(impact * 0.5, 2, 14);
+  runner.sqV += clamp(impact * 0.5, 2, 14) + (impact > 18 ? 6 : 0); // a really big drop squashes harder
+  if (p.slam) hitstop(0.085); else if (impact > 18) hitstop(0.055); else if (p.tricks.length >= 2) hitstop(0.045);
+  if (p.slam) dustBurst(26, 7, 0.05); else if (impact > 7) dustBurst(Math.round(clamp(impact * 0.7, 6, 18)), clamp(impact * 0.22, 1.5, 5)); // dust kicked up by the landing
+  if (p.airT > 0.6) musCue("land"); // the drums come back in as you touch down
   p.slam = false; p.airDash = true; p.lastWall = null; p.lastRunWall = null; p.wallRun = null; p.glide = GLIDE_MAX;
   if (p.trick) {
     const k = p.trick.t / p.trick.dur;
@@ -1904,12 +2439,15 @@ function onLand(impact = 0) {
     else {                                                                              // sideways / upside down: wipeout
       p.trick = null; p.trickNext = null; p.tricks = [];
       p.stumbleT = 0.6; p.vx *= 0.4; p.vz *= 0.4; p.combo = Math.floor(p.combo / 2); p.comboT = 1.5; // a wipeout costs half your flow, not all of it
-      pop("WIPEOUT", "bad"); sfx.wipe(); return;
+      pop("WIPEOUT", "bad"); sfx.wipe(); MUS.choke = 4; recEv("wipeout"); return;
     }
   }
+  let trickPaid = 0;
   if (p.tricks.length) {
     const n = p.tricks.length, ns = p.tricks.filter((t) => t === "spin").length, nf = n - ns;
-    addSpeed(2.5 * Math.min(n, 4), 28); // more rotations = more flow; the speed reward stops growing after 4
+    // +2 for the first rotation, +1 per extra (max +5). Flips, corkscrews and mixes all wear as one move (TRICK), so
+    // the variety that pays is tricks mixed with slides, wall runs, swings and vaults; rotations still pay in flow
+    trickPaid = 2 + Math.min(n, 4) - 1; addSpeed(trickPaid, 24, "TRICK");
     const label = [ns && (ns > 1 ? `${ns}x CORKSCREW` : "CORKSCREW"), nf && (nf > 1 ? `${nf}x FLIP` : "FLIP")].filter(Boolean).join(" + ");
     flow(n * 2, label, "gold");
     sfx.trick(Math.min(n, 4)); p.tricks = [];
@@ -1920,14 +2458,14 @@ function onLand(impact = 0) {
     const drop = Math.max(0, (p.slamY ?? p.y) - p.y);
     p.slamChain = clock - (p.lastSlamLand ?? -9) < 2 ? (p.slamChain || 0) + 1 : 0; p.lastSlamLand = clock;
     const boost = clamp((drop - 2) * 0.8, 0.5, 7) * Math.pow(0.5, p.slamChain);
-    p.slideT = 0.9; addSpeed(boost, clamp(16 + drop * 1.2, 20, 30)); flow(1, "SLAM SLIDE");
+    p.slideT = 0.9; addSpeed(boost, clamp(16 + drop * 1.2, 20, 30), "SLAM"); flow(1, "SLAM SLIDE");
     shock.visible = true; shock.position.set(p.x, p.y + 0.05, p.z); shock.scale.setScalar(1); shock.userData.t = 0;
     sfx.slam(); camShake = 0.45;
   } else if ((p.slideBuf > 0 || crouchHeld()) && p.hs > 3) {
     // crouch pressed just before, or held through, the landing: a big drop rolls; anything else lands straight into a
     // slide that keeps all your speed (slide-hop: jump right out of it for a bonus)
-    if (impact > 16) roll(impact);
-    else { p.slideT = 0.8; p.slideBuf = 0; p.slideLandT = clock; addSpeed(1, 22); sfx.slide(); runner.sqV += 3; }
+    if (impact > 16) roll(impact, trickPaid);
+    else { p.slideT = 0.8; p.slideBuf = 0; p.slideLandT = clock; if (clock - (p.lastHopT ?? -9) > 3) addSpeed(1, 22, "SLIDE"); sfx.slide(); runner.sqV += 3; }
   }
   else {
     sfx.land(impact);
@@ -1958,14 +2496,16 @@ function moveAxis(ax, d) {
   else { p.z = d > 0 ? b.z0 - HW - 0.001 : b.z1 + HW + 0.001; p.vz = 0; }
 }
 function respawn(manual) {
+  if (MODE === "escape") { if (manual) startEscape(ESC.daily); else escapeOver(); return; } // R restarts the run; a fall ends it
   const s = manual ? SPAWN : safe;
-  pop(manual ? "RESET" : "RESPAWN", "bad");
+  if (!manual) pop("RESPAWN", "bad"); // a manual reset needs no announcement
   Object.assign(p, { x: s.x, y: s.y + 0.01, z: s.z, vx: 0, vy: 0, vz: 0, trick: null, trickNext: null, tricks: [], slam: false, slideT: 0, dashT: 0, dashKeep: 0, swing: null, stumbleT: 0, rollT: 0, mantleT: 0, visOff: 0, wallRun: null });
   if (manual) { p.combo = 0; camYaw = 0; }
 }
 function update(dt) {
   clock += dt;
   if (state !== "play") return;
+  recTick(dt);
   p.jumpBuf -= dt; p.slideBuf -= dt; p.dashCD -= dt; p.coyote -= dt; p.wallT -= dt; p.stumbleT -= dt; p.fovKick = Math.max(0, p.fovKick - dt * 3); p.floatT = (p.floatT || 0) - dt; p.flingT = (p.flingT || 0) - dt; p.skidT = (p.skidT || 0) - dt; p.takeoffT = (p.takeoffT || 0) - dt; p.airBoostT = (p.airBoostT || 0) - dt;
   p.dashBuf = (p.dashBuf || 0) - dt; if (p.dashBuf > 0 && !p.swing && p.dashCD <= 0 && (p.grounded || p.airDash)) { p.dashBuf = 0; dash(); } // dash pressed a moment too early still fires
   p.comboT -= dt; p.rollT -= dt; p.mantleT -= dt; p.momT = p.slideT > 0 ? 0.6 : (p.momT || 0) - dt;
@@ -1973,7 +2513,7 @@ function update(dt) {
   camYaw += ((keys.ArrowLeft ? 1 : 0) - (keys.ArrowRight ? 1 : 0)) * 2.4 * dt;
 
   // horizontal movement: momentum on the ground, keep your speed in the air, slides glide
-  const w = p.stumbleT > 0 ? null : wishDir(), top = RUN + Math.min(p.combo, 20) * 0.45;
+  const w = p.stumbleT > 0 ? null : wishDir(), top = RUN + Math.min(p.combo, 20) * 0.5; // flow pace: 12 at a walk-on, up to 22 on a long chain
   // slopes: gravity pulls you along the surface. Sliding takes all of it (downhill = free speed), running takes some.
   if (p.onRamp && p.grounded) {
     const g = p.onRamp, gl = Math.hypot(g.gx, g.gz);
@@ -1989,13 +2529,13 @@ function update(dt) {
   if (p.swing) swingStep(dt);
   else if (p.stumbleT > 0) { const k = Math.exp(-dt * 6); p.vx *= k; p.vz *= k; }
   else if (p.dashT > 0) { p.dashT -= dt; if (p.dashT <= 0) endDash(); }
-  else if (p.slideT > 0 && p.grounded) { const k = Math.exp(-dt * 0.35); p.vx *= k; p.vz *= k; if (w) accelTo(w.x * hs, w.z * hs, 1.6, dt); }
+  else if (p.slideT > 0 && p.grounded) { const k = Math.exp(-dt * ((p.hopRep || 0) >= 1 && clock - (p.lastHopT ?? -9) < 3 ? 1.4 : 0.35)); /* a spam-hop slide drags */ p.vx *= k; p.vz *= k; if (w) accelTo(w.x * hs, w.z * hs, 1.6, dt); }
   else if (p.grounded) {
     if (w) {
       // reversing at speed: a quick skid-pivot (brace, dig in, push off the other way) instead of a slow wide turn
       const dot = hs > 0.5 ? (w.x * p.vx + w.z * p.vz) / hs : 1;
       if (dot < -0.4 && hs > 6 && p.skidT <= 0) { p.skidT = 0.22; hiss(0.2, 0.04, 700); }
-      const tgt = Math.max(top, hs * Math.exp(-dt * 0.6));
+      const tgt = Math.max(top, hs * Math.exp(-dt * 0.85)); // speed above your flow pace settles back over a couple of seconds
       accelTo(w.x * tgt, w.z * tgt, hs < 4 ? 17 : dot < 0 ? 11 : 7.5, dt); // snappy start; extra speed bleeds off slowly
     }
     else { const k = Math.exp(-dt * 9); p.vx *= k; p.vz *= k; } // let go: stop quickly
@@ -2015,13 +2555,22 @@ function update(dt) {
     if (h2 < cruise) { const add = Math.min(cruise - h2, (p.gliding ? 9 : 7) * dt); p.vx += w.x * add; p.vz += w.z * add; }
   }
   hs = Math.hypot(p.vx, p.vz);
+  // in the air, extra speed above your flow pace fades gently too (it used to be kept forever, so boosts stacked up
+  // jump after jump). Not during a dash, a swing or the moment after a big launch, and gliding has its own drag
+  if (!p.grounded && !p.swing && p.dashT <= 0 && !p.gliding && !(p.airBoostT > 0) && hs > top + 1) {
+    const k = 1 - (hs - top) * 0.3 * dt / hs; p.vx *= k; p.vz *= k; hs = Math.hypot(p.vx, p.vz); // the extra halves in ~2.3 s
+  }
   if (hs > MAXS) { p.vx *= MAXS / hs; p.vz *= MAXS / hs; }
 
   // glide: hold Space while falling, wings out
   if (!keys.Space) p.glideArmed = false;
   p.gliding = keys.Space && p.glideArmed && !p.swing && !p.grounded && p.vy < 1 && p.glide > 0 && !p.trick && !p.slam && p.wallT <= 0 && p.dashT <= 0;
   if (p.swing) { /* swingStep sets vy */ }
-  else if (p.gliding) { p.glide -= dt; p.vy = Math.max(p.vy - G * 0.2 * dt, -2.4); }
+  else if (p.gliding) {
+    p.glide -= dt; p.vy = Math.max(p.vy - G * 0.2 * dt, -2.4);
+    // the wings are for floating, not for speed: above a run they bleed off what you brought in
+    const gh = Math.hypot(p.vx, p.vz); if (gh > RUN) { const k = Math.max(RUN, gh - (gh - RUN) * 0.9 * dt) / gh; p.vx *= k; p.vz *= k; }
+  }
   else if (p.dashT <= 0 || p.dashGround) { const hang = (p.wallRun ? 0.28 : p.floatT > 0 ? 0.35 : 1) * (Math.abs(p.vy) < 3.5 ? 0.55 : 1), cut = p.vy > 0 && p.cutOK && !keys.Space && !p.slam ? 1.9 : 1; p.vy -= G * hang * cut * dt; }
   else p.vy = 0;
   if (p.wallT > 0 && !p.grounded && p.vy < 0 && !p.slam) p.vy = Math.max(p.vy, -3);
@@ -2029,19 +2578,27 @@ function update(dt) {
   if (p.jumpBuf > 0 && p.stumbleT <= 0) {
     if (p.swing) { p.jumpBuf = 0; releaseSwing(true); } // jump off the swing: higher fling
     else if (p.grounded || p.coyote > 0) {
+      dustTrail(4, 2.5); // a little kick of dust from the push-off
       p.vy = JUMP + (p.onRamp ? Math.max(0, p.rampSV) : 0); // jumping off an uphill slope keeps its lift
       // dash-jump (Deadlock-style): jump during a ground dash and you keep much more of the dash's speed, go further,
       // keep your air dash, and get a moment of extra air control to aim it
       const dashJump = p.dashT > 0 && p.dashGround;
-      if (dashJump) { p.dashKeep = Math.max(p.dashKeep, Math.min(Math.hypot(p.vx, p.vz), 21)); p.airBoostT = 0.6; flow(1, "DASH JUMP"); p.fovKick = Math.max(p.fovKick, 0.8); }
+      if (dashJump) { p.dashKeep = Math.max(p.dashKeep, Math.min(Math.hypot(p.vx, p.vz), 21 - Math.max(0, (p.dashRep || 0) - 1) * 3)); p.airBoostT = 0.6; flow(1, "DASH JUMP"); p.fovKick = Math.max(p.fovKick, 0.8); }
       p.grounded = false; p.coyote = 0; p.jumpBuf = 0; endDash(); runner.sqV -= 9; p.cutOK = true;
       p.takeoffT = 0.14; // push-off pose for the first moment of the jump (anticipation with zero input delay)
       // slide jump: a long, low leap that keeps all your speed and adds a kick, so slide > jump > slide chains flow
       if (p.slideT > 0 && p.rollT <= 0) {
         const hop = clock - (p.slideLandT ?? -9) < 0.3; // slide-hop: landed into a slide and jumped straight back out
-        p.slideT = 0; p.vy *= 0.88; addSpeed(hop ? 4.5 : 3, hop ? 24 : 22); flow(hop ? 2 : 1, hop ? "SLIDE HOP" : "SLIDE JUMP"); p.fovKick = Math.max(p.fovKick, 0.6); p.airBoostT = 0.5;
+        // spamming slide jumps back to back gives less and less: the 2nd half the kick, the 3rd almost none, after that
+        // they start to cost speed. Mix in other moves (a swing, a wall run, a slam...) and the full kick comes back.
+        const rep = p.hopRep = clock - (p.lastHopT ?? -9) < 3 ? (p.hopRep || 0) + 1 : 0; p.lastHopT = clock;
+        const k = [1, 0.45, 0.15, 0][Math.min(rep, 3)];
+        // from the 3rd spammed hop on, each one also sheds a good part of the speed you have above a run
+        // (air and slides have almost no drag, so without this a hop loop held any speed forever)
+        if (rep >= 2) { const hs0 = Math.hypot(p.vx, p.vz), keep = RUN + (hs0 - RUN) * (rep >= 3 ? 0.55 : 0.75); if (hs0 > RUN) { p.vx *= keep / hs0; p.vz *= keep / hs0; } }
+        p.slideT = 0; p.vy *= 0.88; addSpeed((hop ? 4.5 : 3) * k, hop ? 24 : 22); flow(hop ? 2 : 1, hop ? "SLIDE HOP" : "SLIDE JUMP"); p.fovKick = Math.max(p.fovKick, 0.6); p.airBoostT = 0.5;
       }
-      else if (p.slideT > 0) { p.slideT = 0; addSpeed(1.5, 22); }
+      else if (p.slideT > 0) { p.slideT = 0; addSpeed(1.5, 22, "SLIDE"); }
       sfx.jump();
     } else if (p.wallRun) {
       // jump off a wall run: out from the wall and on along it, faster than you came in
@@ -2162,11 +2719,12 @@ function update(dt) {
     r.cd = Math.max(0, r.cd - dt);
     if (r.cd > 0 || Math.hypot(p.x - r.x, p.y + 0.9 - r.y, p.z - r.z) > 2.0) continue;
     r.cd = 1.2; r.flash = 1;
-    if (r.flat) p.vy = r.power; else { p.vy = Math.max(p.vy, 8); addSpeed(6); }
+    if (r.flat) p.vy = r.power; else { p.vy = Math.max(p.vy, 8); addSpeed(6, 26); } // boost rings: a real kick, but the top speeds are left for long chains
     p.cutOK = false; p.glide = GLIDE_MAX; p.airDash = true; p.slam = false; p.lastWall = null; runner.sqV -= 8;
     flow(2, r.flat ? "UPDRAFT" : "BOOST"); sfx.ring(); refillSwing();
   }
   if (p.grounded && p.slideT <= 0 && clock - p.safeT > 0.4) { safe = { x: p.x, y: p.y, z: p.z }; p.safeT = clock; }
+  updateEscape(dt); if (state !== "play") return;
   if (p.y < -16) respawn(false);
   for (const L of lavaZones) if (p.x > L.x0 && p.x < L.x1 && p.z > L.z0 && p.z < L.z1 && p.y < L.y) { respawn(false); break; } // fell in the lava
   // ember shards: fly / run through one to collect it
@@ -2176,10 +2734,10 @@ function update(dt) {
   }
   // entering a district: its name pops up (only once you've been in it for half a second, so running along a border
   // doesn't flicker between names)
-  if (zones.length) {
+  if (zones.length && MODE === "roam") {
     const z = zones.find((q) => q.test(p.x, p.z));
     if (z === p.zone) p.zoneT = 0;
-    else if (z) { p.zoneT = (p.zoneT || 0) + dt; if (!p.zone || p.zoneT > 0.5) { if (p.zone) pop(z.n, "gold"); p.zone = z; p.zoneT = 0; } }
+    else if (z) { p.zoneT = (p.zoneT || 0) + dt; if (!p.zone || p.zoneT > 0.5) { if (p.zone) zoneBanner(z.n); p.zone = z; p.zoneT = 0; } }
   }
   // what a grab would latch onto right now (drawn as the grab marker)
   p.aim = !p.swing && p.swingCharge !== false && p.stumbleT <= 0 ? findGrab() : null;
@@ -2209,12 +2767,409 @@ function poseCode() {
   if (p.hs < 1) return 7;
   return 0;
 }
+// ================= Playtest recorder =================
+// Records how each run is played so the moves, the course and the lava can be tuned from real play: a sample every
+// half second (position, speed, chain, lava gap) and an event for every move, repeat, worn move, wipeout, zone, close
+// call and death (with the course piece you died on). Nothing personal, only what happened in the game. Kept on this
+// device only (the last 12 runs), under its own key so older recordings are never touched. Read with __frRec.summary().
+const REC_KEY = "flowrunRec2", REC_MAX = 12;
+const rec = { s: null, lastSample: 0, lastSave: 0 };
+const r1 = (v) => Math.round(v * 10) / 10;
+function recLoad() { try { return JSON.parse(localStorage.getItem(REC_KEY) || "[]"); } catch { return []; } }
+function recSave() {
+  if (!rec.s) return;
+  if (TEST_MODE) return;
+  try { const all = recLoad().filter((s) => s.id !== rec.s.id); all.push(rec.s); while (all.length > REC_MAX) all.shift(); localStorage.setItem(REC_KEY, JSON.stringify(all)); } catch {}
+}
+function recStart() {
+  recEnd();
+  rec.s = { id: Math.random().toString(36).slice(2, 10), start: new Date().toISOString(), v: 2, mode: MODE === "escape" ? (ESC.daily ? "daily" : "escape") : "roam",
+    dur: 0, samples: [], events: [], end: null };
+  rec.lastSample = 0; rec.lastSave = 0;
+}
+function recEv(name) { if (!rec.s || state !== "play") return; rec.s.events.push([r1(rec.s.dur), name, r1(p.x), r1(p.y), r1(p.z)]); }
+function recTick(dt) {
+  if (!rec.s || state !== "play") return;
+  rec.s.dur += dt;
+  if (rec.s.dur - rec.lastSample >= 0.5) {
+    rec.lastSample = rec.s.dur;
+    rec.s.samples.push([r1(rec.s.dur), r1(p.x), r1(p.y), r1(p.z), r1(Math.hypot(p.vx, p.vz)), p.combo | 0, MODE === "escape" ? r1(ESC.wallZ - p.z) : null, p.grounded ? 1 : 0]);
+  }
+  if (rec.s.dur - rec.lastSave >= 10) { rec.lastSave = rec.s.dur; recSave(); }
+}
+function recEnd(info) { if (!rec.s) return; if (info) rec.s.end = info; recSave(); rec.s = null; }
+addEventListener("pagehide", () => recEnd({ why: "closed" }));
+// a quick read of the recordings: per run, how it went and which moves were used, repeated or worn out
+window.__frRec = {
+  sessions: recLoad,
+  summary() {
+    return recLoad().map((s) => {
+      const count = (pre) => { const o = {}; for (const e of s.events) if (e[1].startsWith(pre)) { const k = e[1].slice(pre.length); o[k] = (o[k] || 0) + 1; } return o; };
+      const sp = s.samples.map((x) => x[4]);
+      return { start: s.start, mode: s.mode, dur: Math.round(s.dur), end: s.end, avgSpeed: sp.length ? r1(sp.reduce((a, b) => a + b, 0) / sp.length) : 0,
+        maxChain: Math.max(0, ...s.samples.map((x) => x[5])), moves: count("move:"), stale: count("stale:"), worn: count("worn:"),
+        wipeouts: s.events.filter((e) => e[1] === "wipeout").length, deaths: s.events.filter((e) => e[1].startsWith("dead:")).map((e) => e[1]) };
+    });
+  },
+};
 function startPlay() {
-  initAudio(); resetPlayer(); state = "play";
-  $("menu").classList.remove("show"); $("hud").classList.add("show");
+  initAudio(); resetPlayer(); state = "play"; recStart();
+  $("menu").classList.remove("show"); $("over").classList.remove("show"); $("hud").classList.add("show");
   tryLock(); updateLockHint();
 }
-function toMenu() { state = "menu"; if (locked()) document.exitPointerLock(); $("pause").classList.remove("show"); $("menuSlot").appendChild($("settings")); $("hud").classList.remove("show"); $("menu").classList.add("show"); }
+// ================= ESCAPE: an endless course built as you run, a wall of lava chasing you =================
+// The course runs north (-z) far out east of the town. It is made of short pieces (hurdles, gaps, pillars, a wall to
+// run along, a lantern to swing from, a ramp, an updraft...) picked at random, harder the further you get. Pieces are
+// built just ahead of you and taken away once the lava has swallowed them. The lava wall starts slow and speeds up; if
+// you get far ahead it catches up faster, so it is always on your heels. Touch it, or fall, and the run is over.
+let MODE = "roam";
+const ESC = { OX: 2400, chunks: [], frontZ: 0, frontX: 0, last: "", id: 0, wallZ: 0, t: 0, best: +(localStorage.getItem("flowrunEscapeBest") || 0), dist: 0, bonus: 0, over: false };
+// The course passes through zones, each with its own look; the zone changes every ~350 m and its name comes up.
+const CZONES = [
+  { n: "BASALT CAUSEWAY", top: 0x5a2630, side: 0x2a1016, block: 0x6a2a36, pillar: 0x7a3040, edge: 0xff7a3c, lip: 0xffb04a },
+  { n: "OBSIDIAN SPIRES", top: 0x3a2a52, side: 0x150b22, block: 0x48306a, pillar: 0x5a3a80, edge: 0xc46aff, lip: 0xf0a0ff },
+  { n: "BONE BRIDGES",    top: 0xb89c80, side: 0x3e2e28, block: 0x8e7462, pillar: 0xa48a74, edge: 0xffc46a, lip: 0xffe2a0 },
+  { n: "THE FORGE",       top: 0x3c3a42, side: 0x18171c, block: 0x4c4a56, pillar: 0x5c5a66, edge: 0xff5a1a, lip: 0xff9a4a },
+];
+for (const Z of CZONES) { setStyle("stone", Z.top); setStyle("rock", Z.side, Z.pillar); setStyle("brick", Z.block); }
+const HURDLE = 0xffb14a;
+let CPAL = CZONES[0];
+// one platform: top at y, from z0 (near) to z1 (far, smaller z), with glowing edges so you can judge every jump
+function cPlat(x, z0, z1, w, y = 0) {
+  rblock(x - w / 2, x + w / 2, y - 3, y, -z0, -z1, CPAL.top, true, 0.25, 1, true, -1000);
+  rblock(x - w / 2 + 0.3, x + w / 2 - 0.3, -8, y - 3, -z0 + 0.3, -z1 - 0.3, CPAL.side, false, 0.6, 1, false, -1000);
+  glowBox(x - w / 2 - 0.02, x - w / 2 + 0.1, y - 0.12, y + 0.02, z1, z0, CPAL.edge, 2.2); glowBox(x + w / 2 - 0.1, x + w / 2 + 0.02, y - 0.12, y + 0.02, z1, z0, CPAL.edge, 2.2);
+  glowBox(x - w / 2, x + w / 2, y - 0.12, y + 0.02, z1 - 0.02, z1 + 0.1, CPAL.lip, 2.6); // the far edge: where to jump from
+}
+// the course's own random numbers: seeded, so a seed always builds the same course (the Daily Run is the same for everyone)
+function seeded(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+function hashStr(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; }
+let crand = Math.random;
+const todayKey = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+const rr = (a, b) => a + crand() * (b - a);
+const pick = (a) => a[Math.floor(crand() * a.length)];
+// obstacles you meet on a platform: jump it, slide under it, or go round it
+function obstacle(x, z, w, y) {
+  const k = pick(["hurdle", "hurdle", "bar", "bar", "crates", "low"]);
+  if (k === "hurdle") obj(x, z, w, 0.8, y, 0.95, HURDLE);
+  else if (k === "bar") bar(x, z, w, y);
+  else if (k === "crates") { const side = crand() < 0.5 ? -1 : 1; obj(x + side * w / 4, z, w / 2, 2.2, y, 1.6, CPAL.block, { wall: false, r: 0.25 }); } // half blocked: vault it or go round
+  else obj(x, z, w, 3, y, 1.25, CPAL.block, { wall: false, r: 0.25 }); // a low wall: jump up onto it (or vault)
+}
+// each piece starts at the far edge of the last one (x, z, y = the height you're at) and returns where the next starts.
+// d = difficulty 0..1. ok(y) says whether the piece fits at this height.
+const PIECES = {
+  run: { at: 0, f(x, z, y, d) { const L = rr(24, 36); cPlat(x, z, z - L, rr(7, 9), y);
+    const n = 1 + Math.floor(rr(0, 2 + d)); for (let i = 0; i < n; i++) obstacle(x, z - L * (0.25 + 0.55 * i / Math.max(1, n - 1 || 1)), 8, y);
+    return { z: z - L, x, y }; } },
+  gaps: { at: 0, f(x, z, y, d) { let zz = z; const n = 3 + (crand() < d ? 1 : 0);
+    for (let i = 0; i < n; i++) { const g = rr(2.5, 3.5 + d * 3.5), L = rr(6, 11), nx = x + rr(-1.5, 1.5) * (0.5 + 0.5 * d); y = clamp(y + pick([0, 0, 1, -1]), 0, 13); zz -= g; cPlat(nx, zz, zz - L, rr(4.5, 7), y); zz -= L; x = nx; }
+    return { z: zz, x, y }; } },
+  pillars: { at: 0.05, f(x, z, y, d) { let zz = z; const base = y, n = 4 + Math.floor(d * 2);
+    for (let i = 0; i < n; i++) { const g = rr(2.2, 3 + d * 1.5), s = rr(3.2, 4.2) - d * 0.6, nx = x + rr(-2, 2) * (0.4 + 0.6 * d); y = clamp(y + rr(-1, 1.2), Math.max(0, base - 2), base + 2.5); zz -= g; // never a step taller than a jump
+      obj(nx, zz - s / 2, s, s, y - 14, 14, CPAL.pillar, { wall: false, r: 0.4 }); glowBox(nx - s / 2, nx + s / 2, y - 0.1, y + 0.02, zz - s - 0.02, zz - s + 0.1, CPAL.lip, 2.6); zz -= s; x = nx; }
+    zz -= rr(2.5, 3.5); cPlat(x, zz, zz - 10, 7, y); return { z: zz - 10, x, y }; } },
+  slide: { at: 0, f(x, z, y, d) { const L = 30; cPlat(x, z, z - L, 8, y); for (const k of [0.3, 0.45, 0.75]) bar(x, z - L * k, 8, y); return { z: z - L, x, y }; } },
+  // a long low roof you can only get under by sliding
+  tunnel: { at: 0.05, f(x, z, y, d) { const L = rr(30, 36), a = rr(7, 9), b = a + rr(10, 14); cPlat(x, z, z - L, 8, y);
+    rblock(x - 4, x + 4, y + 1.3, y + 2.6, -(z - a), -(z - b), CPAL.block, true, 0.3, 1, true, -1000);
+    for (const sx of [-3.6, 3.6]) obj(x + sx, z - (a + b) / 2, 0.8, b - a, y, 1.3, CPAL.pillar, { wall: false, r: 0.2 });
+    glowBox(x - 4, x + 4, y + 1.22, y + 1.32, z - a - 0.1, z - a + 0.05, CPAL.lip, 2.6);
+    return { z: z - L, x, y }; } },
+  // climb: a flight of big steps up
+  stairs: { at: 0, ok: (y) => y < 9, f(x, z, y, d) { let zz = z; const n = 3 + Math.floor(rr(0, 2));
+    for (let i = 0; i < n; i++) { const g = rr(0, 1.5 + d * 2), L = rr(5, 7), up = rr(1.2, 1.7); zz -= g; y += up; cPlat(x, zz, zz - L, 8, y); zz -= L; }
+    cPlat(x, zz, zz - 10, 8, y); return { z: zz - 10, x, y }; } },
+  // the floor falls away: a big drop to a long runway (slam it into a slide)
+  drop: { at: 0, ok: (y) => y >= 4, f(x, z, y, d) { const g = rr(3, 6), ny = Math.max(0, y - rr(4, 9)), nx = x + rr(-3, 3);
+    cPlat(nx, z - g, z - g - 34, 9, ny); if (crand() < 0.6) obstacle(nx, z - g - 24, 9, ny); return { z: z - g - 34, x: nx, y: ny }; } },
+  // narrow platforms left, right, left: steer!
+  zigzag: { at: 0.1, f(x, z, y, d) { let zz = z, side = crand() < 0.5 ? -1 : 1; const n = 5 + Math.floor(d * 2);
+    for (let i = 0; i < n; i++) { const g = rr(1.5, 2.5 + d * 1.5), L = rr(5, 7); zz -= g; cPlat(x + side * rr(2.5, 3.8), zz, zz - L, 3.6 - d * 0.6, y); zz -= L; side = -side; }
+    zz -= 2.5; cPlat(x, zz, zz - 10, 8, y); return { z: zz - 10, x, y }; } },
+  // a long narrow beam with hurdles on it
+  beam: { at: 0.15, f(x, z, y, d) { const L = rr(24, 32), g = rr(2, 3); cPlat(x, z - g, z - g - L, 2.4 - d * 0.6, y);
+    obj(x, z - g - L * 0.4, 2.4, 0.8, y, 0.95, HURDLE); obj(x, z - g - L * 0.75, 2.4, 0.8, y, 0.95, HURDLE);
+    return { z: z - g - L, x, y }; } },
+  // two ways through: a jumpy lane and a slidey lane, side by side
+  split: { at: 0.15, f(x, z, y, d) { const L = 30, sw = crand() < 0.5 ? -1 : 1;
+    cPlat(x + sw * 4.5, z, z - L, 5, y); bar(x + sw * 4.5, z - 9, 5, y); bar(x + sw * 4.5, z - 21, 5, y);
+    let zz = z; const lx = x - sw * 4.5; for (let i = 0; i < 3; i++) { const g = rr(2.2, 3.5), Lp = (L - 9) / 3 - 0.3; zz -= g; cPlat(lx, zz, zz - Lp, 4.5, y + (i === 1 ? 1.2 : 0)); zz -= Lp; }
+    zz = z - L - 2; cPlat(x, zz, zz - 10, 10, y); return { z: zz - 10, x, y }; } },
+  wallrun: { at: 0.3, f(x, z, y, d) { const g = rr(12, 14 + d * 4), side = crand() < 0.5 ? -1 : 1;
+    obj(x + side * 4.2, z - g / 2, 1.2, g + 8, y - 6, 13, CPAL.block, { wall: true, r: 0.3 });      // run along this across the gap
+    hook(x, z - g / 2, y, 7, false);                                                              // ...or swing across from this lantern
+    cPlat(x, z - g, z - g - 12, 8, y); return { z: z - g - 12, x, y }; } },
+  swing: { at: 0.2, f(x, z, y, d) { const g = rr(12, 14 + d * 4), ny = clamp(y + pick([0, -2, 2]), 0, 13); hook(x, z - g / 2, Math.max(y, ny), rr(6.5, 7.5), false);
+    cPlat(x, z - g, z - g - 12, 8, ny); return { z: z - g - 12, x, y: ny }; } },
+  ramp: { at: 0.1, f(x, z, y, d) { slope(x - 4, x + 4, z - 14, z, "z", 4.5, 0, y, CPAL.block, { plain: true }); // run up it, fly off the top
+    glowBox(x - 4, x + 4, y + 4.38, y + 4.52, z - 14.02, z - 13.9, CPAL.lip, 2.6);
+    const g = rr(7, 9 + d * 3), ny = clamp(y + pick([0, 0, 2, -2]), 0, 13);
+    if (crand() < 0.5) ring(x, y + 6.5, z - 14 - g * 0.5, { yaw: 0 });                 // sometimes a hoop to fly through
+    cPlat(x, z - 14 - g, z - 28 - g, 8, ny); return { z: z - 28 - g, x, y: ny }; } },
+  // the updraft throws you up onto a high ledge, and the course carries on up there
+  updraft: { at: 0.2, ok: (y) => y < 7, f(x, z, y, d) { cPlat(x, z, z - 12, 8, y); ring(x, y + 0.6, z - 4, { flat: true, power: 22 });
+    const ny = y + 5.5; obj(x, z - 12 - 9, 8, 18, ny - 16, 16, CPAL.block, { wall: true, r: 0.3 }); glowBox(x - 4, x + 4, ny - 0.1, ny + 0.02, z - 12.1, z - 11.98, CPAL.lip, 2.6);
+    glowBox(x - 4, x + 4, ny - 0.12, ny + 0.02, z - 30.02, z - 29.9, CPAL.lip, 2.6);
+    return { z: z - 30, x, y: ny }; } },
+};
+// THE OPENING: every run starts with the same short guided stretch, one move per piece, with a prompt for it on screen.
+// It teaches the five core moves in ~20 s, and doing each one scores (so the first chain comes quickly). For the first
+// ~30 s you can't lose: fall short of a platform and the lava spits you back up onto the course, and the wall can't
+// reach you. It ends with the lava surging up behind you, then easing off: your first close call.
+const LESSONS = {
+  L_jump: { key: ["SPACE", "JUMP"], txt: "jump the hurdles", name: "JUMP", done: () => !p.grounded && p.vy > 2,
+    f(x, z, y) { const L = 34; cPlat(x, z, z - L, 9, y); obj(x, z - L * 0.4, 9, 0.8, y, 0.95, HURDLE); obj(x, z - L * 0.78, 9, 0.8, y, 0.95, HURDLE); return { z: z - L, x, y }; } },
+  L_slide: { key: ["CTRL", "SLIDE"], txt: "slide under the bars", name: "SLIDE", done: () => p.slideT > 0,
+    f(x, z, y) { const L = 32; cPlat(x, z, z - L, 9, y); bar(x, z - L * 0.4, 9, y); bar(x, z - L * 0.75, 9, y); return { z: z - L, x, y }; } },
+  L_dash: { key: ["SHIFT", "DASH"], txt: "dash for speed, jump the gaps", name: "DASH", done: () => p.dashT > 0,
+    f(x, z, y) { let zz = z; for (let i = 0; i < 3; i++) { zz -= 3; cPlat(x, zz, zz - 9, 8, y); zz -= 9; } return { z: zz, x, y }; } },
+  L_flip: { key: ["E", "FLIP"], txt: "off the ramp: flip in the air", name: "FLIP", done: () => !!p.trick || p.tricks.length > 0,
+    f(x, z, y) { cPlat(x, z, z - 8, 9, y); slope(x - 4, x + 4, z - 22, z - 8, "z", 4.5, 0, y, CPAL.block, { plain: true });
+      glowBox(x - 4, x + 4, y + 4.38, y + 4.52, z - 22.02, z - 21.9, CPAL.lip, 2.6);
+      const g = 8; ring(x, y + 6.2, z - 22 - g * 0.5, { yaw: 0 }); cPlat(x, z - 22 - g, z - 22 - g - 16, 10, y); return { z: z - 38 - g, x, y }; } },
+  L_swing: { key: ["hold RIGHT CLICK", "hold SWING"], txt: "swing from the lantern, or run along the wall", name: "SWING", done: () => !!p.swing || !!p.wallRun,
+    f(x, z, y) { const g = 13; obj(x + 4.2, z - g / 2, 1.2, g + 8, y - 6, 13, CPAL.block, { wall: true, r: 0.3 }); hook(x, z - g / 2, y, 7, false);
+      cPlat(x, z - g, z - g - 16, 10, y); return { z: z - g - 16, x, y }; } },
+};
+const LESSON_ORDER = ["L_jump", "L_slide", "L_dash", "L_flip", "L_swing"];
+function addChunk() {
+  const d = clamp((-ESC.frontZ - 230) / 1500, 0, 1), id = ++ESC.id, y = ESC.frontY; // (difficulty counts from the end of the guided opening, ~230 m)
+  const zi = Math.floor(Math.max(0, -ESC.frontZ) / 350) % CZONES.length; CPAL = CZONES[zi];
+  // anything that fits here, but none of the last three kinds again (so it never feels like a loop)
+  const opts = Object.keys(PIECES).filter((k) => PIECES[k].at <= d + 0.001 && !ESC.recentKinds.includes(k) && (!PIECES[k].ok || PIECES[k].ok(y)));
+  const kind = ESC.chunks.length < 1 ? "start" : ESC.introQ && ESC.introQ.length ? ESC.introQ.shift() : pick(opts);
+  const nb = boxes.length, nr = ramps.length, nh = hooks.length, ng = rings.length;
+  BATCH = new Map(); SEG = 1;
+  let out;
+  if (kind === "start") { cPlat(ESC.OX, 14, -30, 10, 0); out = { z: -30, x: ESC.OX, y: 0 }; }
+  else if (LESSONS[kind]) out = LESSONS[kind].f(ESC.frontX, ESC.frontZ, y);
+  else out = PIECES[kind].f(ESC.frontX, ESC.frontZ, y, d);
+  // drift back toward the middle line so the course never wanders off sideways
+  out.x += (ESC.OX - out.x) * 0.15;
+  // basalt crags rising out of the lava beside the course (looks only)
+  for (let i = 0; i < 3; i++) { const cx = out.x + (crand() < 0.5 ? -1 : 1) * rr(13, 34), cz = rr(out.z, ESC.frontZ), w = rr(3, 8), h = rr(-2, 18);
+    rblock(cx - w / 2, cx + w / 2, -20, h, -cz - w / 2, -cz + w / 2, CPAL.side, false, 1.2, 1, false, -1000); }
+  const meshes = endBatch(); SEG = 3;
+  for (let i = nb; i < boxes.length; i++) boxes[i].chunk = id;
+  ESC.chunks.push({ id, kind, zone: zi, z0: ESC.frontZ, z1: out.z, meshes, ramps: ramps.slice(nr), hooks: hooks.slice(nh), rings: rings.slice(ng), lesson: LESSONS[kind] ? kind : null, intro: kind === "start" || !!LESSONS[kind] });
+  ESC.frontZ = out.z; ESC.frontX = out.x; ESC.frontY = out.y;
+  if (kind !== "start" && !LESSONS[kind]) { ESC.recentKinds.push(kind); if (ESC.recentKinds.length > 3) ESC.recentKinds.shift(); }
+}
+function dropChunk(c) {
+  for (const m of c.meshes) { scene.remove(m); if (m.material !== inkWorld) m.geometry.dispose(); const k = FX.outlines.indexOf(m); if (k >= 0) FX.outlines.splice(k, 1); }
+  for (let i = boxes.length - 1; i >= 0; i--) if (boxes[i].chunk === c.id) boxes.splice(i, 1);
+  for (const r of c.ramps) ramps.splice(ramps.indexOf(r), 1);
+  for (const h of c.hooks) { scene.remove(h.m); hooks.splice(hooks.indexOf(h), 1); }
+  for (const r of c.rings) { scene.remove(r.m); r.m.material.dispose(); rings.splice(rings.indexOf(r), 1); }
+}
+function clearCourse() { for (const c of ESC.chunks) dropChunk(c); ESC.chunks = []; ESC.frontZ = 14; ESC.frontX = ESC.OX; ESC.frontY = 0; ESC.recentKinds = []; ESC.zone = 0; ESC.introQ = [...LESSON_ORDER]; }
+// the lava wall: a towering sheet of molten rock rolling forward, and a lava lake under the whole course
+const WALL_BODY = `uniform float uT;
+void main() {
+  vec2 p = vec2(vWP.x * 0.08, vWP.y * 0.06 - uT * 0.35); float a = fbm(p + vec2(0.0, uT * 0.1));
+  float n = fbm(p * 1.8 + a * 2.0); float hot = smoothstep(0.35, 0.8, n);
+  vec3 c = mix(vec3(0.35, 0.05, 0.04), vec3(1.0, 0.35, 0.07), hot); c = mix(c, vec3(1.0, 0.88, 0.5), smoothstep(0.72, 0.92, n));
+  float top = 1.0 - smoothstep(0.82, 1.0, vUv.y);   // ragged, flickering top edge
+  if (vUv.y > 0.8 + 0.2 * fbm(vec2(vWP.x * 0.15, uT * 0.8))) discard;
+  gl_FragColor = vec4(c * 2.2 * (0.6 + 0.4 * top), 1.0);
+#include <fog_fragment>
+}`;
+const lavaWall = new THREE.Mesh(new THREE.PlaneGeometry(400, 60), fogShader({ uT: lavaMat.uniforms.uT }, WALL_BODY));
+// faces the course (toward -z), drawn from that side only: with the camera in the lava you never see the sheet from behind
+lavaWall.rotation.y = Math.PI; lavaWall.material.side = THREE.FrontSide; lavaWall.visible = false; scene.add(lavaWall);
+// the camera caught inside the lava's edge: a molten haze over the screen instead of seeing the sheet from behind
+const lavaHaze = document.createElement("div"); lavaHaze.id = "lavaHaze"; document.body.prepend(lavaHaze); // first in the page: over the 3D view, under the HUD
+const lavaLake = new THREE.Mesh(new THREE.PlaneGeometry(700, 700), fogShader({ uT: lavaMat.uniforms.uT, uScale: { value: 0.12 }, uBright: { value: 1.9 } }, LAVA_BODY));
+lavaLake.rotation.x = -Math.PI / 2; lavaLake.visible = false; scene.add(lavaLake);
+// escape HUD: distance top centre, how close the lava is just under it
+{
+  const h = document.createElement("div"); h.id = "escHud";
+  h.innerHTML = `<div id="escDist">0<small>SCORE</small><b id="escMult"></b></div><div id="escBest"></div><div class="lavaGap"><span class="lbl">LAVA</span><div class="bar"><i id="escGap"></i></div></div>`;
+  $("hud").appendChild(h);
+  const o = document.createElement("div"); o.id = "over"; o.className = "screen";
+  o.innerHTML = `<span class="badge" id="overBadge">THE LAVA CAUGHT YOU</span><div class="overT">CONSUMED</div><div class="big" id="overDist">0</div><div class="split" id="overSplit"></div><div class="pb" id="overBest"></div><div class="stats" id="overStats"></div>
+    <div class="row"><button class="btn" id="againBtn">RUN AGAIN (ENTER)</button><button class="btn" id="shareBtn">COPY SCORE</button><button class="btn ghost" id="overMenuBtn">MAIN MENU</button></div>`;
+  document.body.appendChild(o);
+  const heat = document.createElement("div"); heat.id = "heat"; document.body.appendChild(heat);
+  $("againBtn").onclick = () => startEscape(ESC.daily);
+  $("overMenuBtn").onclick = () => toMenu();
+  $("shareBtn").onclick = () => {
+    const txt = ESC.shareText || "";
+    const done = () => { $("shareBtn").textContent = "COPIED!"; setTimeout(() => $("shareBtn").textContent = "COPY SCORE", 1800); };
+    try { navigator.clipboard.writeText(txt).then(done, () => { prompt("Copy your score:", txt); }); } catch { prompt("Copy your score:", txt); }
+  };
+}
+// ---- Daily Run: one seeded course per calendar day, a best score for the day, and the ghost of that best run ----
+function loadDaily() {
+  try { const d = JSON.parse(localStorage.getItem("flowrunDaily") || "null"); if (d && d.date === todayKey()) return d; } catch {}
+  return { date: todayKey(), best: 0, ghost: null };
+}
+let DAILY = loadDaily();
+const curBest = () => ESC.daily ? DAILY.best : ESC.best;
+// the ghost: a see-through ember spirit that runs your best line for today
+const ghost = new THREE.Group();
+{
+  const gm = new THREE.MeshBasicMaterial({ color: 0x8fd8ff, transparent: true, opacity: 0.38, depthWrite: false, blending: THREE.AdditiveBlending });
+  const body = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.1, 10), gm); body.position.y = 0.6; body.rotation.x = Math.PI;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.34, 12, 10), gm); head.position.y = 1.35;
+  const flame = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.55, 8), gm); flame.position.y = 1.8;
+  ghost.add(body, head, flame); ghost.visible = false; scene.add(ghost);
+}
+function ghostAt(t) { // where your best run was at time t (positions recorded every 0.1 s)
+  const g = ESC.ghostPath; if (!g || !g.length) return null;
+  const f = t / 0.1, i = Math.min(Math.floor(f), g.length - 1), j = Math.min(i + 1, g.length - 1), k = f - Math.floor(f);
+  return { x: lerp(g[i][0], g[j][0], k), y: lerp(g[i][1], g[j][1], k), z: lerp(g[i][2], g[j][2], k), done: f >= g.length - 1 };
+}
+function startEscape(daily = false) {
+  MODE = "escape"; ESC.daily = !!daily;
+  if (DAILY.date !== todayKey()) DAILY = loadDaily(); // the day rolled over while the page was open
+  crand = daily ? seeded(hashStr("flowrun-daily-" + DAILY.date)) : Math.random;
+  clearCourse(); while (ESC.frontZ > -200) addChunk();
+  startPlay(true);
+  Object.assign(p, { x: ESC.OX, y: 0.01, z: 6 }); safe = { x: p.x, y: p.y, z: p.z };
+  Object.assign(ESC, { wallZ: 6 + 32, t: 0, dist: 0, bonus: 0, over: false, maxChain: 0, closeCalls: 0, brush: false, nextMark: 250, bestShown: !curBest(), zonesPassed: 0, surge: 0, surgeT: 0, inIntro: true, wasSafe: true, liftPop: -9, lastGround: null, coachOn: null, coachDone: false,
+    rec: [], recT: 0, ghostPath: daily && DAILY.ghost ? DAILY.ghost : null }); p.recent = []; p.moveHist = [];
+  ghost.visible = !!ESC.ghostPath;
+  musKey(0); MUS.tempo = 1; MUS.muffle = 0;
+  lavaWall.visible = lavaLake.visible = true; document.body.classList.add("escape");
+  $("escBest").textContent = curBest() ? (daily ? "TODAY'S BEST " : "BEST ") + Math.round(curBest()) : "";
+  pop(daily ? "DAILY RUN!" : "RUN!", "gold");
+}
+function updateEscape(dt) {
+  if (MODE !== "escape" || state !== "play") return;
+  ESC.t += dt;
+  // build ahead, clear behind the lava
+  while (ESC.frontZ > p.z - 170) addChunk();
+  while (ESC.chunks.length > 2 && ESC.chunks[0].z1 > ESC.wallZ + 25) dropChunk(ESC.chunks.shift());
+  // the wall: starts at a jog, speeds up over the first few minutes, and catches up if you pull far ahead.
+  // The lead it lets you keep shrinks the further you get (30 m at the start, 13 m by ~2.5 km): the opening stays
+  // forgiving while you learn, and the deeper you go the more it's right on your heels. Each new zone nudges it a bit more.
+  const gap = ESC.wallZ - p.z, deep = clamp(ESC.dist / 2500, 0, 1), leash = 30 - deep * 17;
+  // its own pace climbs to 21 (about what a skilled, flowing player holds), then only creeps up a little more late on
+  // and per zone, so a great run can last; the shrinking lead is what keeps it on your heels
+  let v = Math.min(9 + ESC.t * 0.08, 21) + clamp((ESC.t - 180) * 0.01, 0, 3) + Math.min(ESC.zonesPassed * 0.35, 2.1) + Math.max(0, gap - leash) * 0.55;
+  const cur = ESC.chunks.find((q) => p.z <= q.z0 && p.z >= q.z1);
+  if (cur) ESC.inIntro = cur.intro;
+  // the opening's finale: once you're past the last lesson the lava surges right up behind you, then eases off
+  // so you pull clear (your first CLOSE CALL)
+  if (ESC.surge === 0 && cur && !cur.intro) { ESC.surge = 1; ESC.surgeT = 0; pop("THE LAVA SURGES!", "bad"); camShake = Math.max(camShake, 0.5); }
+  if (ESC.surge === 1) { ESC.surgeT += dt; v = 34; if (gap < 4.6 || ESC.surgeT > 2.5) { ESC.surge = 2; ESC.surgeT = 0; } }
+  else if (ESC.surge === 2) { ESC.surgeT += dt; v = 3; if (ESC.surgeT > 3) ESC.surge = 3; }
+  // you can't lose in the opening: the first ~30 s (all of the guided stretch, however long you take, and the surge)
+  const safe = ESC.t < 30 || (ESC.inIntro && ESC.t < 90) || ESC.surge === 1 || ESC.surge === 2; // (90 s: standing still forever in the opening isn't a run)
+  ESC.wallZ -= v * dt;
+  if (safe) ESC.wallZ = Math.max(ESC.wallZ, p.z + (ESC.surge === 1 ? 4.2 : 7)); // the wall can't reach you
+  // the moment the safety net goes: say so, and let the lava fall back a little so it isn't an instant end
+  if (!safe && ESC.wasSafe) { ESC.wallZ = Math.max(ESC.wallZ, p.z + 18); pop("SAFETY NET GONE · DON'T FALL!", "bad"); camShake = Math.max(camShake, 0.3); }
+  ESC.wasSafe = safe;
+  { const lb = ESC.lblEl || (ESC.lblEl = document.querySelector("#escHud .lbl")), s = !safe ? "LAVA" : ESC.t < 30 ? "SAFE " + Math.ceil(30 - ESC.t) : "SAFE";
+    if (lb && lb.textContent !== s) { lb.textContent = s; lb.classList.toggle("safe", safe); } } // the lava bar's label counts the safety net down
+  ESC.dist = Math.max(ESC.dist, 6 - p.z);
+  if (p.grounded) ESC.lastGround = { x: p.x, y: p.y, z: p.z };
+  if (safe && p.y < -1.2 && p.vy < 0 && !p.swing) emberLift();
+  coachUpdate(cur);
+  { const c = cur; if (c && c.zone !== ESC.zone) { ESC.zone = c.zone; zoneBanner(CZONES[c.zone].n); musKey(++ESC.zonesPassed); setTimeout(() => state === "play" && pop("THE LAVA QUICKENS", "bad"), 900); recEv("zone:" + CZONES[c.zone].n); } }
+  if (gap < 0.6) return escapeOver("lava");
+  if (p.y < -5) return escapeOver("fell"); // fell into the lava lake
+  // close call: let the lava get within a few metres, then pull clear again
+  if (gap < 5) ESC.brush = true;
+  else if (ESC.brush && gap > 15) {
+    ESC.brush = false; ESC.closeCalls++; const pts = 50 * flowMult(); ESC.bonus += pts;
+    pop("CLOSE CALL!  +" + pts, "gold"); sfx.close(); recEv("closecall"); p.comboT = Math.max(p.comboT, 2); p.fovKick = Math.max(p.fovKick, 0.8);
+  }
+  // distance milestones, and a callout the moment this run beats your best
+  if (ESC.dist >= ESC.nextMark) { pop(ESC.nextMark + " M", "gold"); sfx.mark(); ESC.nextMark += 250; }
+  if (!ESC.bestShown && ESC.dist + ESC.bonus > curBest()) { ESC.bestShown = true; pop("NEW BEST!", "gold"); sfx.best(); musRiff(); }
+  // record this run's line (for today's ghost if it turns out to be your best)
+  ESC.recT += dt; if (ESC.recT >= 0.1 && ESC.rec.length < 9000) { ESC.recT -= 0.1; ESC.rec.push([+p.x.toFixed(1), +p.y.toFixed(1), +p.z.toFixed(1)]); }
+}
+// fell short in the opening: a lava geyser throws you back up onto the course ahead (in an arc that clears the
+// platform's edge), so a new player never loses to a fall in their first ~30 s. Never a reset: you keep your run.
+function emberLift() {
+  // always FORWARD, across the gap you fell into (throwing you back would just send you round the same gap again)
+  let best = null, bs = 1e9;
+  for (const b of boxes) {
+    if (b.y1 < -0.5 || b.y1 > 14 || b.x1 - b.x0 < 2.5 || b.z1 - b.z0 < 4 || b.z0 > p.z - 1) continue; // a platform that starts ahead of you
+    const cx = clamp(p.x, b.x0 + 1, b.x1 - 1), cz = clamp(p.z - 3, b.z0 + 1.5, b.z1 - 2.5), dx = cx - p.x, dz = cz - p.z;
+    if (Math.abs(dx) > 16 || dz < -30) continue;
+    const s = Math.hypot(dx * 1.5, dz) + Math.abs(b.y1 - p.y) * 0.3; // the nearest one ahead (sideways counts extra)
+    if (s < bs) { bs = s; best = { x: cx, y: b.y1, z: cz }; }
+  }
+  if (!best && ESC.lastGround) best = ESC.lastGround;
+  if (!best) return;
+  const peak = best.y + 3, vy = Math.sqrt(2 * G * Math.max(1, peak - p.y)), T = vy / G + Math.sqrt(2 * 3 / G);
+  p.vy = vy; p.vx = (best.x - p.x) / T; p.vz = (best.z - p.z) / T;
+  p.facing = Math.atan2(-p.vx, -p.vz); p.airBoostT = T + 0.2; p.dashT = 0; p.gliding = false; p.slam = false; p.trick = null; p.trickNext = null; p.wallRun = null;
+  p.combo = Math.floor(p.combo / 2); p.tricks = []; // a fall still costs you: the lava burns half your chain
+  if (clock - (ESC.liftPop || -9) > 2.5) { ESC.liftPop = clock; pop("THE LAVA SPITS YOU OUT!", "gold"); } camShake = Math.max(camShake, 0.4); p.fovKick = Math.max(p.fovKick, 0.8);
+  if (Q.fx) { dustBurst(20, 7, 0); for (let i = 0; i < 30; i++) emit(embers, p.x + rnd(-1, 1), p.y, p.z + rnd(-1, 1), rnd(-3, 3), rnd(6, 14), rnd(-3, 3), rnd(0.6, 1.1), 0.5, 0.1, 12, 1); } // (rnd, not the course's seeded rr: the Daily course must not change)
+  try { sfx.close(); } catch {}
+  recEv("lift");
+}
+// the move prompt for the opening's lessons: which key, what to do; it ticks off (and scores) when you do it
+const coach = document.createElement("div"); coach.id = "coach"; coach.innerHTML = `<kbd id="coachKey"></kbd><span id="coachTxt"></span>`;
+function coachUpdate(c) {
+  const L = c && c.lesson ? LESSONS[c.lesson] : null;
+  if (!coach.isConnected) document.body.appendChild(coach); // (on the page itself: inside the HUD, "fixed" is measured from the HUD's box)
+  if (!L) { if (ESC.coachOn) { ESC.coachOn = null; setTimeout(() => !ESC.coachOn && coach.classList.remove("show", "done"), ESC.coachDone ? 700 : 0); } return; }
+  if (ESC.coachOn !== c.lesson) {
+    ESC.coachOn = c.lesson; ESC.coachDone = false;
+    $("coachKey").textContent = L.key[TOUCH.on ? 1 : 0]; $("coachTxt").textContent = L.txt;
+    coach.classList.remove("done"); coach.classList.add("show");
+  }
+  if (!ESC.coachDone && L.done()) {
+    ESC.coachDone = true; coach.classList.add("done"); $("coachTxt").textContent = "NICE!";
+    flow(1, "FIRST " + L.name, "gold"); // each lesson you do scores: five of them = your first CHAIN x2
+  }
+}
+function escapeOver(cause = "other") {
+  if (ESC.over) return;
+  coach.classList.remove("show", "done"); ESC.coachOn = null;
+  { const c = ESC.chunks.find((q) => p.z <= q.z0 + 3 && p.z >= q.z1 - 3); recEv("dead:" + cause + ":" + (c ? c.kind : "?")); }
+  ESC.over = true; state = "over"; if (window.__touchRelease) __touchRelease();
+  if (locked()) document.exitPointerLock();
+  const d = Math.round(ESC.dist + ESC.bonus), nb = d > curBest();
+  if (nb && ESC.daily) { DAILY.best = d; DAILY.ghost = ESC.rec; if (!TEST_MODE) try { localStorage.setItem("flowrunDaily", JSON.stringify(DAILY)); } catch {} }
+  else if (nb) { ESC.best = d; if (!TEST_MODE) try { localStorage.setItem("flowrunEscapeBest", String(d)); } catch {} }
+  ghost.visible = false;
+  $("overBadge").textContent = ESC.daily ? "DAILY RUN · " + DAILY.date : "THE LAVA CAUGHT YOU";
+  $("overDist").textContent = d; $("overSplit").textContent = Math.round(ESC.dist) + " m run  +  " + Math.round(ESC.bonus) + " style";
+  $("overBest").textContent = nb ? (ESC.daily ? "NEW DAILY BEST! YOUR GHOST WILL RACE YOU" : "NEW BEST!") : (ESC.daily ? "TODAY'S BEST " : "BEST ") + Math.round(curBest());
+  { const url = /github\.io$/.test(location.hostname) ? location.origin + location.pathname : "https://killbilly000.github.io/games/flowrun-demo/";
+    ESC.shareText = `🔥 FLOWRUN · ${ESC.daily ? "Daily Run " + DAILY.date : "Escape the Lava"}\n${d} pts · ${Math.round(ESC.dist)} m · chain ${ESC.maxChain || 0} · ${ESC.closeCalls || 0} close calls\nReached ${CZONES[ESC.zone].n}\n${url}`; }
+  const mm = Math.floor(ESC.t / 60), ss = String(Math.floor(ESC.t % 60)).padStart(2, "0");
+  $("overStats").innerHTML = [["LONGEST CHAIN", ESC.maxChain || 0], ["CLOSE CALLS", ESC.closeCalls || 0], ["REACHED", CZONES[ESC.zone].n], ["TIME", mm + ":" + ss]]
+    .map(([k, v]) => `<div><b>${v}</b><span>${k}</span></div>`).join("");
+  $("hud").classList.remove("show"); $("over").classList.add("show"); sfx.wipe(); musCaught();
+  recEnd({ why: "dead", cause, score: d, dist: Math.round(ESC.dist), style: Math.round(ESC.bonus), chain: ESC.maxChain || 0, closeCalls: ESC.closeCalls || 0, zone: CZONES[ESC.zone].n, newBest: nb });
+}
+function leaveEscape() { coach.classList.remove("show", "done"); ESC.coachOn = null; MODE = "roam"; ghost.visible = false; crand = Math.random; musKey(0); MUS.tempo = 1; MUS.muffle = 0; clearCourse(); lavaWall.visible = lavaLake.visible = false; document.body.classList.remove("escape"); $("over").classList.remove("show"); }
+function renderEscape(dt) {
+  if (MODE !== "escape" || state === "over") { $("heat").style.opacity = 0; return; }
+  lavaWall.material.uniforms.uT.value = lavaLake.material.uniforms.uT.value = lavaMat.uniforms.uT.value; // (merge() copies uniforms, so pass the time on)
+  lavaWall.position.set(p.x, 24, ESC.wallZ); lavaLake.position.set(Math.round(p.x / 50) * 50, -6, Math.round(p.z / 50) * 50);
+  const gap = ESC.wallZ - p.z, close = clamp(1 - (gap - 4) / 36, 0, 1);
+  $("heat").style.opacity = (close * close * 0.9).toFixed(3);
+  const sc = Math.round(ESC.dist + ESC.bonus); if (render.escD !== sc) $("escDist").firstChild.nodeValue = render.escD = sc;
+  const mu = p.combo > 0 ? flowMult() : 1; if (render.escM !== mu) { render.escM = mu; $("escMult").textContent = mu > 1 ? "x" + mu : ""; }
+  $("escGap").style.width = (clamp(gap / 40, 0, 1) * 100).toFixed(1) + "%";
+  $("escHud").classList.toggle("danger", gap < 14);
+  camShake = Math.max(camShake, close * close * 0.12);
+  // embers flung off the lava wall: off its crest and low along the course, blown forward past you (more when it's close)
+  if (Q.fx) { render.emb = (render.emb || 0) + dt * (18 + close * 40);
+    while (render.emb >= 1) { render.emb--; const low = Math.random() < 0.55;
+      emit(embers, p.x + rnd(-22, 22), low ? rnd(0.5, 8) : rnd(30, 50), ESC.wallZ - rnd(0, 2), rnd(-1.5, 1.5), low ? rnd(1, 4) : rnd(-1, 3), -rnd(7, 16),
+        rnd(1.6, 2.8), rnd(0.25, 0.5), rnd(0.08, 0.2), -1.2, 0.4); } }
+  // the ghost of today's best run, and how far ahead of / behind it you are
+  if (ESC.ghostPath) {
+    const g = ghostAt(ESC.t);
+    if (g) { ghost.position.set(g.x, g.y + Math.sin(ESC.t * 6) * 0.05, g.z); ghost.visible = !g.done; ghost.rotation.y += dt * 2;
+      const lead = Math.round(ESC.dist - (6 - g.z)), txt = g.done ? "GHOST CAUGHT · " + Math.round(curBest()) + " TO BEAT" : lead >= 0 ? "GHOST +" + lead + " M BEHIND YOU" : "GHOST " + -lead + " M AHEAD";
+      if (render.ghostTxt !== txt) { render.ghostTxt = txt; $("escBest").textContent = txt; } }
+  }
+}
+function toMenu() { recEnd({ why: "menu" }); if (MODE === "escape") leaveEscape(); state = "menu"; if (locked()) document.exitPointerLock(); $("pause").classList.remove("show"); $("menuSlot").appendChild($("settings")); $("hud").classList.remove("show"); $("menu").classList.add("show"); }
 
 // ================= Render =================
 let last = performance.now();
@@ -2243,12 +3198,16 @@ function perfTick(gap) {
     `screen ${innerWidth}x${innerHeight} x${Q.dpr}   bloom ${Q.bloom ? "on" : "off"}   extras ${Q.fx ? "on" : "off"}\nGPU ${GPU_NAME}${SOFTWARE_GPU ? "  (SOFTWARE: no graphics card!)" : ""}`;
   PERF.n = 0; PERF.acc = 0; PERF.worst = 0; PERF.t = 0;
 }
+let hitStop = 0, dtReal = 1 / 60;
+const hitstop = (s) => { hitStop = Math.max(hitStop, s); };
 function frame(now) {
   const gap = now - last;
   perfTick(gap);
   tuneQuality(gap);
   const dt = Math.min(0.033, gap / 1000); last = now;
-  update(dt); render(dt);
+  // hit-stop: on a big impact the world all but freezes for a few hundredths of a second, so the hit reads as a hit
+  dtReal = dt; const sdt = hitStop > 0 ? dt * 0.06 : dt; hitStop = Math.max(0, hitStop - dt);
+  update(sdt); render(sdt);
   requestAnimationFrame(frame);
 }
 function render(dt) {
@@ -2328,7 +3287,7 @@ function render(dt) {
     h.flash = Math.max(0, h.flash - dt * 3); h.near = lerp(h.near || 0, near ? 1 : 0, 1 - Math.exp(-dt * 10));
     h.m.scale.setScalar(1 + h.near * 0.35 + h.flash * 0.5); h.m.rotation.y += dt * (1 + h.near * 4);
   }
-  updateSparks(dt);
+  updateSparks(dt); updatePuffs(dust, dt); updatePuffs(embers, dt);
 
   // camera: orbit with the mouse; drifts behind you on its own when you're not using the mouse
   const k = 1 - Math.pow(0.002, dt);
@@ -2369,6 +3328,28 @@ function render(dt) {
     { const w = 9, st = Math.min(dt, 0.05), e = Math.exp(-w * st), j = (camDipV + w * camDip) * st; camDip = (camDip + j) * e; camDipV = (camDipV - w * j) * e; }
     camera.position.y += camDip;
     if (camInside(camera.position)) camera.position.copy(_camSafe); // shake / landing dip / floor lift never push it into a building
+    // the lava wall is a sheet: seen from behind it would look paper thin, so the camera never shows it that way.
+    //  running: the camera comes in closer as the lava nears (along its own line of sight, same view), but never nearer
+    //           than ~3 m behind Wick so you always see him and the course. If the lava still reaches it, the camera is
+    //           "in" the lava: the wall's back isn't drawn and a molten haze fills the screen instead (see #lavaHaze)
+    //  caught:  the camera glides up over him and looks down as the lava takes him, staying just in front of it
+    let haze = 0;
+    if (MODE === "escape" && lavaWall.visible) {
+      if (state === "play") {
+        render.overZ = undefined; render.wallLift = 0;
+        const lim = Math.max(ESC.wallZ - 1.5, tg.z + 3.0);
+        _camOff.subVectors(camera.position, tg);
+        if (camera.position.z > lim && _camOff.z > 0.01) { _camOff.multiplyScalar(Math.max(0, (lim - tg.z) / _camOff.z)); camera.position.copy(tg).add(_camOff); }
+      } else {
+        const lim = Math.min(ESC.wallZ - 0.35, Math.max(ESC.wallZ - 1.5, p.z + 0.25));
+        render.overZ = lerp(render.overZ ?? camera.position.z, lim, 1 - Math.exp(-dtReal * 4));
+        render.wallLift = lerp(render.wallLift || 0, Math.min(Math.max(0, camera.position.z - lim) * 0.6, 3.2), 1 - Math.exp(-dtReal * 3));
+        camera.position.z = Math.min(camera.position.z, render.overZ); camera.position.y += render.wallLift;
+      }
+      haze = clamp((camera.position.z - ESC.wallZ + 0.6) / 2.5, 0, 1);
+    } else { render.wallLift = 0; render.overZ = undefined; }
+    render.haze = lerp(render.haze || 0, haze, 1 - Math.exp(-dt * 10));
+    lavaHaze.style.opacity = render.haze.toFixed(3);
     camera.lookAt(tg.x, tg.y + 0.3 + camDip * 0.6, tg.z);
     // camera roll: banks into fast turns (more the faster you go), tilts away from the wall on a wall run,
     // and leans into the circle on a tail swing. Smoothed so it never jitters.
@@ -2407,16 +3388,20 @@ function render(dt) {
   if (actx) {
     windGain.gain.value = state === "play" ? clamp((hs - 8) / 26, 0, 1) * 0.09 + (p.gliding ? 0.05 : 0) + clamp(p.combo / 60, 0, 1) * 0.03 : 0; // a big combo thickens the wind a touch
     windF.frequency.value = 300 + hs * 22;
-    const open = state === "play" ? (p.stumbleT > 0 ? 700 : 4500 + clamp(hs / MAXS, 0, 1) * 9000) : 3200;
-    musicLP.frequency.value = lerp(musicLP.frequency.value, open, 0.05);
+    const open = state === "play" ? (p.stumbleT > 0 ? 700 : 3600 + clamp(hs / MAXS, 0, 1) * 2600) : 2800; // opens a little at speed, never harsh
+    // caught by the lava: the song drags and muffles, then comes back over ~2.5 s (real time: the game is stopped)
+    MUS.tempo = Math.min(1, MUS.tempo + dtReal * 0.22); MUS.muffle = Math.max(0, MUS.muffle - dtReal * 0.4);
+    musicLP.frequency.value = lerp(musicLP.frequency.value, open * (1 - MUS.muffle * 0.9), 0.08);
     // hell ambience: rumble and hot wind always (softer in the menu); lava crackles and slow bubbles, louder the nearer the lava
     ambBus.gain.value = lerp(ambBus.gain.value, state === "play" ? 1 : 0.45, 0.03);
     let near = 1; for (const L of lavaPools) near = Math.min(near, Math.hypot(clamp(p.x, L.x0, L.x1) - p.x, clamp(p.z, L.z0, L.z1) - p.z, (p.y - L.y) * 0.5) / 40);
+    if (MODE === "escape" && state === "play") near = Math.min(near, clamp((ESC.wallZ - p.z - 3) / 40, 0, 1)); // the chasing wall counts as lava
     const close = 1 - near; render.ambT = (render.ambT || 0) - dt;
     if (render.ambT <= 0) {
       const n = actx.currentTime;
-      if (Math.random() < 0.75) hiss(0.04 + Math.random() * 0.05, 0.012 + 0.05 * close * close, 900 + Math.random() * 1600, { q: 2.2, dest: ambBus, at: n }); // a crackle
-      if (close > 0.3 && Math.random() < 0.35) tone(70 + Math.random() * 60, 0.25, "sine", 0.03 * close, { slide: 60, dest: ambBus, attack: 0.04 }); // a lava bubble pops
+      if (close > 0.15 && Math.random() < 0.7) hiss(0.03 + Math.random() * 0.04, 0.03 * close * close, 1400 + Math.random() * 2600, { q: 3, dest: ambBus, at: n }); // a crackle, only near lava
+      if (close > 0.3 && Math.random() < 0.3) { const f = 180 + Math.random() * 160; tone(f, 0.12, "sine", 0.05 * close, { slide: f * 0.8, dest: ambBus, attack: 0.01 }); } // a lava bubble: a short rising "blup"
+      if (close > 0.6 && Math.random() < 0.2) hiss(0.7, 0.09 * close, 350, { to: 900, q: 0.7, attack: 0.12, dest: ambBus, at: n }); // a gout of flame whooshes up
       render.ambT = (0.12 + Math.random() * 0.5) * (1.6 - close);
     }
   }
@@ -2426,7 +3411,8 @@ function render(dt) {
   const setHud = (id, v, fn) => { if (hud[id] !== v) { hud[id] = v; fn($(id), v); } };
   setHud("speed", Math.round(hs * 3.6), (e, v) => e.textContent = v);
   setHud("combo", p.combo, (e, v) => e.textContent = v);
-  if (shards.length) setHud("shards", shards.filter((s) => s.got).length, (e, v) => e.textContent = v + "/" + shards.length);
+  if (shards.length) setHud("shards", shards.filter((s) => s.got).length, (e, v) => { e.textContent = v + " / " + shards.length;
+    if (v) { const r = $("shrow"); r.classList.add("got"); setTimeout(() => r.classList.remove("got"), 700); } });
   // shards spin and bob; collected ones vanish
   if (shardMesh) shards.forEach((s, i) => { mtx.makeRotationY(t * 2 + i); mtx.setPosition(s.x, s.y + Math.sin(t * 2.4 + i) * 0.15, s.z); if (s.got) mtx.makeScale(0, 0, 0); shardMesh.setMatrixAt(i, mtx); });
   if (shardMesh) shardMesh.instanceMatrix.needsUpdate = true;
@@ -2438,13 +3424,18 @@ function render(dt) {
     render.aimOn = !!a;
     if (aimMark.visible) { aimMark.lookAt(camera.position); aimMark.scale.setScalar(1 + Math.sin(t * 7) * 0.08 + (p.tipFlash || 0) * 0.5); } }
   setHud("flowbar", Math.min(100, p.combo * 5), (e, v) => e.style.width = v + "%");
+  setHud("flowOn", p.combo > 0, (e, v) => $("flow").classList.toggle("on", v));
+  setHud("glideOn", state === "play" && (p.gliding || p.glide < GLIDE_MAX - 0.01), (e, v) => $("glideWrap").classList.toggle("on", v));
+  if (state !== "play") render.playStart = undefined;
+  // the controls reminder fades out after the first 20 s of a run (pausing brings the full list back)
+  setHud("hintOn", state === "play" && clock - (render.playStart ?? (render.playStart = clock)) < 20, (e, v) => $("hint").style.opacity = v ? 0.8 : 0);
   setHud("glidebar", Math.round(p.glide / GLIDE_MAX * 200) / 2, (e, v) => e.style.width = v + "%");
-  updateLook(dt, t);
+  updateLook(dt, t); renderEscape(dt);
   composer.render();
 }
 // how far a ray from o along unit direction d gets (up to max) before hitting a block (padded a little, so the camera
 // never sits right against a surface) or going under a sloped roof / ramp
-const _camDir = new THREE.Vector3(), _camSafe = new THREE.Vector3(), CAM_PAD = 0.2;
+const _camDir = new THREE.Vector3(), _camSafe = new THREE.Vector3(), _camOff = new THREE.Vector3(), CAM_PAD = 0.2;
 const camInside = (c) => boxes.some((b) => c.x > b.x0 - 0.05 && c.x < b.x1 + 0.05 && c.y > b.y0 - 0.05 && c.y < b.y1 + 0.05 && c.z > b.z0 - 0.05 && c.z < b.z1 + 0.05);
 function camRayHit(o, d, max) {
   let best = max;
@@ -2478,13 +3469,20 @@ camera.position.set(0, 3, 14);
 }
 // build the sound system now, behind the menu (it starts paused; the first key or click just un-pauses it), so pressing
 // PLAY doesn't stall for the ~50 ms the setup takes
-try { initAudio(); } catch (e) { console.warn(e); }
+try { initAudio(false); } catch (e) { console.warn(e); }
+// tab hidden (switched away, minimised): the game's sound pauses; it comes back when you return, if you'd started playing
+document.addEventListener("visibilitychange", () => {
+  if (!actx || TEST_MODE) return;
+  if (document.hidden) actx.suspend();
+  else if (navigator.userActivation ? navigator.userActivation.hasBeenActive : state !== "menu") actx.resume();
+});
 requestAnimationFrame(frame);
 
-window.__fr = { boxes, ramps, get p() { return p; }, get state() { return state; }, start: startPlay, menu: toMenu, respawn,
+window.__fr = { boxes, ramps, get p() { return p; }, get state() { return state; }, start: startPlay, menu: toMenu, respawn, escape: startEscape, ESC, hooks,
   tick: (dt = 1 / 60) => { const t0 = performance.now(); update(dt); render(dt); return performance.now() - t0; },
   renderer, Q, scene,
   look: (yaw, pitch) => { camYaw = yaw; if (pitch !== undefined) camPitch = pitch; lastMouse = clock; }, keys, camera, runner,
+  audioState: () => actx ? actx.state : "none",
   musicTest: (n = 64) => { initAudio(); if (!gtrL) return "music off"; const t0 = actx.currentTime + 0.1; for (let s = 0; s < n; s++) playStep(s, t0 + s * 60 / BPM / 4); return actx.state; } };
 </script>
 

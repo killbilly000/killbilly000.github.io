@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FLOWRUN: How I Built It | Damien Sokos</title>
+<meta name="description" content="Case study: how Damien Sokos designed, balanced and QA'd FLOWRUN, a 3D movement game in the browser, directing an AI coding agent and tuning it with playtest data.">
+<style>
+  :root { --bg: #0b0507; --panel: #170a0e; --line: rgba(255,255,255,.09); --text: #f3e9e4; --muted: #b8a7a2; --dim: #7d6a66;
+    --accent: #ff7a3c; --accent2: #ffb23a; --gold: #ffd166; --blood: #c8213a; --green: #7fe0a0;
+    --mono: Consolas, "JetBrains Mono", ui-monospace, monospace; --sans: "Segoe UI", system-ui, -apple-system, sans-serif; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body { background: var(--bg); color: var(--text); font: 17px/1.65 var(--sans); }
+  body::before { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: -1;
+    background: radial-gradient(900px 500px at 85% -10%, rgba(255,90,30,.16), transparent 60%),
+                radial-gradient(800px 500px at -10% 30%, rgba(200,33,58,.12), transparent 60%),
+                linear-gradient(rgba(255,122,60,.03) 1px, transparent 1px) 0 0 / 48px 48px,
+                linear-gradient(90deg, rgba(255,122,60,.03) 1px, transparent 1px) 0 0 / 48px 48px; }
+  a { color: var(--accent); }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 0 24px; }
+  nav { display: flex; justify-content: space-between; align-items: center; padding: 22px 0; font: 14px var(--mono); }
+  nav a { color: var(--muted); text-decoration: none; } nav a:hover { color: var(--text); }
+  .eyebrow { font: 700 13px var(--mono); color: var(--accent); letter-spacing: .18em; text-transform: uppercase; }
+  h1 { font-size: clamp(38px, 6vw, 64px); line-height: 1.05; letter-spacing: -.02em; margin: 14px 0 18px; }
+  h1 em { font-style: normal; background: linear-gradient(90deg, var(--accent), var(--accent2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  h2 { font-size: clamp(26px, 3.4vw, 36px); letter-spacing: -.01em; margin-bottom: 10px; }
+  h3 { font-size: 19px; margin-bottom: 6px; }
+  .lede { font-size: 20px; color: var(--muted); max-width: 740px; }
+  section { padding: 64px 0 8px; }
+  .sub { color: var(--muted); max-width: 740px; margin-bottom: 28px; }
+  .btns { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 28px; }
+  .btn { font: 700 15px var(--mono); padding: 13px 22px; border-radius: 10px; text-decoration: none; border: 1px solid var(--line); color: var(--text); transition: transform .15s, border-color .15s; }
+  .btn:hover { transform: translateY(-2px); border-color: var(--accent); }
+  .btn.primary { background: var(--accent); color: #1a0702; border-color: var(--accent); }
+  .shot { margin-top: 40px; border-radius: 16px; overflow: hidden; border: 1px solid var(--line); box-shadow: 0 30px 80px rgba(0,0,0,.55); }
+  .shot img { display: block; width: 100%; }
+  .shots { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 24px; }
+  .shots figure { border-radius: 12px; overflow: hidden; border: 1px solid var(--line); background: var(--panel); }
+  .shots img { display: block; width: 100%; }
+  .shots figcaption { font: 13px var(--mono); color: var(--dim); padding: 8px 12px; }
+
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; margin-top: 34px; }
+  .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
+  .stat b { display: block; font: 900 34px var(--mono); color: var(--text); }
+  .stat span { color: var(--muted); font-size: 14px; }
+
+  .roles { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .role { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 22px; }
+  .role.me { border-color: rgba(255,122,60,.5); }
+  .role h3 { display: flex; align-items: center; gap: 10px; }
+  .role ul { margin: 10px 0 0 18px; color: var(--muted); display: grid; gap: 6px; }
+  .pill { font: 700 11px var(--mono); padding: 3px 8px; border-radius: 999px; background: rgba(255,122,60,.16); color: var(--accent); letter-spacing: .08em; }
+  .pill.ai { background: rgba(255,209,102,.14); color: var(--gold); }
+
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 22px; }
+  .card p { color: var(--muted); }
+  .card h3 + p { margin-top: 4px; }
+  .card .k { font: 700 12px var(--mono); color: var(--accent); letter-spacing: .1em; text-transform: uppercase; display: block; margin-bottom: 6px; }
+
+  .call { margin: 8px 0 14px; padding: 12px 16px; border-left: 3px solid var(--gold); background: rgba(255,209,102,.06); border-radius: 0 8px 8px 0; color: #f1e6c8; }
+  .call b { font: 700 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--gold); margin-right: 8px; }
+
+  table { width: 100%; border-collapse: collapse; font: 14px var(--mono); background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  th, td { padding: 10px 14px; text-align: left; border-bottom: 1px solid var(--line); }
+  th { color: var(--dim); font-weight: 700; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; }
+  td.n { text-align: right; }
+  tr:last-child td { border-bottom: 0; }
+  .good { color: var(--green); } .bad { color: #ff8a8a; }
+  .note { font-size: 14px; color: var(--dim); margin-top: 10px; max-width: 740px; }
+
+  /* the first 30 seconds: a strip of beats */
+  .beats { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; }
+  .beats div { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 10px; text-align: center; }
+  .beats b { display: block; font: 900 13px var(--mono); color: var(--accent2); letter-spacing: .06em; }
+  .beats i { display: block; font: 700 11px var(--mono); color: var(--dim); font-style: normal; margin-bottom: 4px; }
+  .beats span { font-size: 13.5px; color: var(--muted); line-height: 1.35; display: block; margin-top: 4px; }
+
+  .bugs { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 16px; }
+  .bug { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .bug header { display: flex; justify-content: space-between; padding: 9px 14px; font: 700 12px var(--mono); letter-spacing: .06em; background: rgba(200,33,58,.18); color: #ff9aa8; }
+  .bug header .ok { color: var(--green); }
+  .bug .b { padding: 14px; font-size: 15px; display: grid; gap: 6px; }
+  .bug .k { font: 12px var(--mono); color: var(--dim); text-transform: uppercase; letter-spacing: .08em; }
+  .bug .b p { color: var(--muted); }
+
+  .log { background: #080304; border: 1px solid var(--line); border-radius: 12px; padding: 18px; font: 13.5px/1.9 var(--mono); overflow-x: auto; }
+  .log div { white-space: nowrap; }
+  .log .h { color: var(--gold); margin-right: 10px; }
+  .log .m { color: #e4d6d0; }
+
+  .stack { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .stack span { font: 13px var(--mono); padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); }
+
+  .closing { margin: 70px 0 40px; padding: 36px; border-radius: 18px; border: 1px solid rgba(255,122,60,.4);
+    background: linear-gradient(135deg, rgba(255,122,60,.12), rgba(200,33,58,.12)); }
+  .closing p { color: var(--muted); max-width: 740px; margin-top: 8px; }
+  footer { padding: 30px 0 50px; color: var(--dim); font: 13px var(--mono); text-align: center; }
+
+  @media (max-width: 820px) {
+    .roles, .grid2, .grid3, .shots { grid-template-columns: 1fr; }
+    .beats { grid-template-columns: 1fr 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav><a href="../../">&larr; Damien Sokos &middot; Portfolio</a><a href="./">Play the game &rarr;</a></nav>
+
+  <header>
+    <p class="eyebrow">Case study &middot; FLOWRUN</p>
+    <h1>A 3D movement game, <em>balanced with data and built for the first 30 seconds.</em></h1>
+    <p class="lede">FLOWRUN is a third-person movement game that runs in the browser: you play Wick, a small ember imp outrunning a wall of lava across an endless, ever-changing course. I designed it, directed Claude Code (an AI coding agent) to build it, and ran the testing myself: my own playtests, recorded run data, and automated player bots. Then I used what they showed to rebalance it.</p>
+    <div class="btns">
+      <a class="btn primary" href="./">&#9654; Play FLOWRUN</a>
+      <a class="btn" href="https://github.com/killbilly000/killbilly000.github.io/commits/main/games/flowrun-demo" target="_blank" rel="noopener">See the commit history</a>
+    </div>
+    <div class="shot"><img src="thumb.jpg" alt="FLOWRUN: Wick running along a stone causeway over a lava lake under a red moon, hurdles ahead"></div>
+    <div class="stats">
+      <div class="stat"><b>16</b><span>moves that chain together, from wall runs to tail swings</span></div>
+      <div class="stat"><b>0</b><span>model, image or audio files: the world, character, music and sound are all generated in code</span></div>
+      <div class="stat"><b>3</b><span>modes: an endless lava chase, a daily seeded race against your ghost, and free roam</span></div>
+      <div class="stat"><b>~3,500</b><span>lines of JavaScript on one 3D library (three.js)</span></div>
+    </div>
+  </header>
+
+  <section>
+    <p class="eyebrow">Roles</p>
+    <h2>I owned the design and the quality bar</h2>
+    <p class="sub">My background is game QA and AI training: judging output against a goal, finding what's wrong, and writing feedback precise enough to fix it. On FLOWRUN I used that skill set on a whole game, from the first idea to the version that's live now.</p>
+    <div class="roles">
+      <div class="role me">
+        <h3><span class="pill">ME</span> Game designer, director, QA lead</h3>
+        <ul>
+          <li>Designed the character, the moves, the modes and the look</li>
+          <li>Set feel targets and judged every build by playing it</li>
+          <li>Read the run data and made the balance calls</li>
+          <li>Designed the onboarding, based on research into similar games</li>
+          <li>Approved every release before it went live</li>
+        </ul>
+      </div>
+      <div class="role">
+        <h3><span class="pill ai">AI</span> Claude Code, the builder</h3>
+        <ul>
+          <li>Turned the design into working code</li>
+          <li>Built the run recorder and the test bots I asked for</li>
+          <li>Ran simulations and reported the numbers</li>
+          <li>Committed each milestone to Git</li>
+          <li>Flagged anything it couldn't verify itself</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <p class="eyebrow">The game</p>
+    <h2>Momentum you earn by playing with style</h2>
+    <p class="sub">The core idea: speed is a reward for variety. Every move can add speed, but repeating the same one gives less and less, so the fastest runs come from chaining different moves together.</p>
+    <div class="grid3">
+      <div class="card"><span class="k">Flow</span><h3>A chain that rewards variety</h3><p>Each fresh move adds to your flow chain and raises the score multiplier. Repeating one of your last moves still keeps the chain alive, but adds nothing.</p></div>
+      <div class="card"><span class="k">Move fatigue</span><h3>One rule for every move</h3><p>Every speed boost is judged against your last three moves. The same move twice in a row gives a much smaller boost, so spamming one trick can't carry you.</p></div>
+      <div class="card"><span class="k">The chase</span><h3>An endless lava wall</h3><p>The course builds itself ahead of you from 14 kinds of pieces across four zones. The lava speeds up over time, and the lead it allows you shrinks the further you get.</p></div>
+    </div>
+    <div class="shots">
+      <figure><img src="shot-ring.jpg" alt="Flying off a ramp through a glowing speed ring above the lava"><figcaption>Off a ramp and through a speed ring</figcaption></figure>
+      <figure><img src="shot-wallrun.jpg" alt="Wick wall-running along a brick wall over the lava, a swing lantern above"><figcaption>Wall-running a gap, with a swing lantern above</figcaption></figure>
+    </div>
+  </section>
+
+  <section>
+    <p class="eyebrow">Balancing with data</p>
+    <h2>My runs said the game was too easy to break</h2>
+    <p class="sub">I had a run recorder built into the game that logs speed, moves and the lava's distance during every playtest. After a round of my own Daily Runs, the data said two things my gut had only half noticed.</p>
+    <div class="grid2">
+      <div class="card"><span class="k">Finding 1</span><h3>A few moves gave far too much speed</h3><p>Single moves were adding up to +11.5 speed (flip), +10 (wall jump) and +9 (vault). Doing a trick and then rolling on landing stacked both boosts, worth about +17 off one drop.</p></div>
+      <div class="card"><span class="k">Finding 2</span><h3>The lava was never the threat</h3><p>In my runs, the lava never got closer than 17 to 27 m behind me, and the deaths I logged were falls. The game's main mechanic wasn't doing its job.</p></div>
+    </div>
+    <h3 style="margin:32px 0 12px">What changed, measured with test bots on a flat course</h3>
+    <table>
+      <tr><th>Change</th><th>Measure</th><th class="n">Before</th><th class="n">After</th></tr>
+      <tr><td>Trick + roll no longer stack</td><td>Speed gained off a 10 m drop</td><td class="n bad">&asymp; +17</td><td class="n good">+2.1</td></tr>
+      <tr><td>Move fatigue + air speed bleed</td><td>Spamming flip and corkscrew (avg speed)</td><td class="n bad">15.4</td><td class="n good">12.5</td></tr>
+      <tr><td>Variety rewarded</td><td>Mixing different moves (avg speed)</td><td class="n">&ndash;</td><td class="n good">20.5</td></tr>
+      <tr><td>Lava climbs, then levels off</td><td>Lava speed 200 s into a run</td><td class="n">23.4</td><td class="n good">21.2</td></tr>
+    </table>
+    <p class="note">The result: spamming one trick now runs at roughly normal pace, while a varied chain is about 65% faster. The lava climbs to about the pace of a skilled, flowing player and then levels off, so great runs can last.</p>
+  </section>
+
+  <section>
+    <p class="eyebrow">Onboarding</p>
+    <h2>Designing the first 30 seconds</h2>
+    <p class="sub">A recruiter or a new player decides in seconds whether to keep playing. I studied how movement games like Neon White, and puzzle-platformers like Portal and Celeste, handle their openings: they teach through the level itself, give an early win, and introduce one idea at a time. FLOWRUN's opening was a wall of controls and a cold start, so I redesigned it.</p>
+    <div class="beats">
+      <div><i>0 s</i><b>ONE SCREEN</b><span>Title, one line of story, six keys, one big PLAY</span></div>
+      <div><i>2 s</i><b>JUMP</b><span>A prompt on screen as the first hurdles appear</span></div>
+      <div><i>5 s</i><b>SLIDE &middot; DASH</b><span>Each move scores the first time you do it</span></div>
+      <div><i>8 s</i><b>FLIP</b><span>A ramp and a speed ring: the first big moment</span></div>
+      <div><i>14 s</i><b>SWING</b><span>Swing a gap, or run along the wall</span></div>
+      <div><i>17 s</i><b>CLOSE CALL</b><span>The lava surges, then eases off: you escape</span></div>
+    </div>
+    <p class="call" style="margin-top:22px"><b>Design call</b> Nobody should lose a run in their first 30 seconds. Fall short of a platform and a lava geyser throws you onto the course ahead, with no restart. A green countdown on the lava bar shows the safety net, and a warning marks the moment it ends.</p>
+    <h3 style="margin:28px 0 12px">Playtested with four kinds of new player</h3>
+    <p class="sub" style="margin-bottom:14px">I had bots built that play the opening the way different people do, then ran them through it until nobody failed it for the wrong reason.</p>
+    <table>
+      <tr><th>Player type</th><th>Plays like</th><th>Result in the opening</th></tr>
+      <tr><td>Learner</td><td>Follows every prompt</td><td class="good">4 of 5 moves learned; first x2 chain at 6.8 s; close call at 19.5 s</td></tr>
+      <tr><td>Newcomer</td><td>Only holds forward</td><td class="good">Got through the whole opening and earned the close call</td></tr>
+      <tr><td>Wanderer</td><td>Steers at random</td><td class="good">Saved by the safety net 26 times; still running at 40 s</td></tr>
+      <tr><td>Button masher</td><td>Presses everything</td><td class="good">Points from mashing over the lava cut roughly in half</td></tr>
+    </table>
+    <p class="note">Phones and tablets got touch controls in the same pass: a floating stick, drag to look, and a thumb-arc of move buttons with generous hit areas that you can slide between.</p>
+  </section>
+
+  <section>
+    <p class="eyebrow">QA</p>
+    <h2>Bugs found and fixed</h2>
+    <p class="sub">Some came from my own playtests, some from the bots, some from reviewing screenshots. Each one got a cause, a fix and a re-test.</p>
+    <div class="bugs">
+      <div class="bug"><header><span>FR-01 &middot; CAMERA</span><span class="ok">FIXED</span></header>
+        <div class="b"><span class="k">Found by: me, playtesting</span><p>When the lava caught you, the camera slid inside the wall and showed it was a paper-thin sheet. The camera now stays behind Wick, the wall can't be seen from behind, and a molten heat-haze fills the screen instead.</p></div></div>
+      <div class="bug"><header><span>FR-02 &middot; AUDIO</span><span class="ok">FIXED</span></header>
+        <div class="b"><span class="k">Found by: me, playtesting</span><p>The music climbed in pitch as you played and stayed shrill. I had it rebuilt as a real song structure (verse, chorus, bridge) in a lower register, with move sounds limited to one note per beat.</p></div></div>
+      <div class="bug"><header><span>FR-03 &middot; PROCESS</span><span class="ok">FIXED</span></header>
+        <div class="b"><span class="k">Found by: me</span><p>Automated test runs could be heard during my sessions and could overwrite saved best scores. Tests now run in a dedicated silent test mode that never writes save data.</p></div></div>
+      <div class="bug"><header><span>FR-04 &middot; AUDIO</span><span class="ok">FIXED</span></header>
+        <div class="b"><span class="k">Found by: me</span><p>The menu music could start in a background tab. Sound now waits for a real click or key press, and pauses whenever the tab is hidden.</p></div></div>
+      <div class="bug"><header><span>FR-05 &middot; LOGIC</span><span class="ok">FIXED</span></header>
+        <div class="b"><span class="k">Found by: bot playtest</span><p>The safety-net geyser sometimes threw players back to the previous platform, trapping them in a loop at the swing gap. It now always carries you forward across the gap.</p></div></div>
+      <div class="bug"><header><span>FR-06 &middot; BALANCE</span><span class="ok">FIXED</span></header>
+        <div class="b"><span class="k">Found by: bot playtest</span><p>A button-masher scored about 2,300 points in 30 seconds by doing tricks over the lava while the safety net caught every fall. Each rescue now burns half your chain, which roughly halved that score.</p></div></div>
+      <div class="bug"><header><span>FR-07 &middot; UX</span><span class="ok">FIXED</span></header>
+        <div class="b"><span class="k">Found by: bot playtest</span><p>The safety net ended without warning, and 3 of 4 test players died within a second of it. Now there's a countdown, a clear warning, and the lava falls back a little at that moment.</p></div></div>
+      <div class="bug"><header><span>FR-08 &middot; LAYOUT</span><span class="ok">FIXED</span></header>
+        <div class="b"><span class="k">Found by: screenshot review</span><p>On short screens (small laptop windows, phones held sideways) the PLAY button sat half below the fold. The menu now tightens up so PLAY is always on screen.</p></div></div>
+    </div>
+  </section>
+
+  <section>
+    <p class="eyebrow">Under the hood</p>
+    <h2>A full 3D game in one web page</h2>
+    <div class="grid2">
+      <div class="card"><h3>Everything generated in code</h3><p>Wick, the town, the endless course, the lava and every particle are built from code at load time. The soundtrack is a synthesizer playing live in the browser, with sections that change as you reach new zones.</p></div>
+      <div class="card"><h3>Runs smoothly on modest hardware</h3><p>The game watches its own frame rate and lowers resolution, bloom and effects if a device struggles. In the lava chase, game logic takes about 0.2 ms per frame, a small slice of the 16.7 ms budget at 60 fps.</p></div>
+      <div class="card"><h3>A daily race against your ghost</h3><p>The Daily Run builds the same course for everyone from the date, records your best line, and replays it as a ghost to race next time.</p></div>
+      <div class="card"><h3>Playtest data built in</h3><p>A run recorder keeps the last 12 runs on the device (speed, moves, deaths and the lava's distance) so balance decisions come from evidence rather than guesswork.</p></div>
+    </div>
+    <div class="stack"><span>JavaScript</span><span>three.js / WebGL</span><span>Web Audio API</span><span>Touch &amp; pointer input</span><span>Git</span><span>GitHub Pages</span><span>Claude Code</span></div>
+  </section>
+
+  <section>
+    <p class="eyebrow">Version control</p>
+    <h2>Every step is in Git</h2>
+    <p class="sub">Each milestone is its own commit with a clear message, and builds only went live after I'd played and approved them. Highlights:</p>
+    <div class="log">
+      <div><span class="h">ffb2bcb</span><span class="m">Add FLOWRUN prototype: third-person movement playground with Wick, an ember imp</span></div>
+      <div><span class="h">c8a2836</span><span class="m">FLOWRUN: Ctrl to crouch, right click to tail swing</span></div>
+      <div><span class="h">d92983a</span><span class="m">FLOWRUN: smoother frame rate and faster startup</span></div>
+      <div><span class="h">4fcafea</span><span class="m">FLOWRUN: a hellish town to explore instead of the test islands</span></div>
+      <div><span class="h">d6584c5</span><span class="m">FLOWRUN: movement fixes from playtesting</span></div>
+      <div><span class="h">864c4f6</span><span class="m">FLOWRUN: subtle, real-world sound effects</span></div>
+      <div><span class="h">9a59c6d</span><span class="m">FLOWRUN: the tail itself stretches out to grab</span></div>
+      <div><span class="h">023cc90</span><span class="m">FLOWRUN: the camera stays out of buildings</span></div>
+      <div><span class="h">e050689</span><span class="m">FLOWRUN: nerf slam-slide spam</span></div>
+      <div><span class="h">4bd460a</span><span class="m">FLOWRUN: hell backdrop, graphics upgrade, new swing, ambience</span></div>
+    </div>
+  </section>
+
+  <div class="closing">
+    <p class="eyebrow">What this shows</p>
+    <h2>I can take an AI-built product from idea to polished, and prove it works.</h2>
+    <p>Clear design direction, honest playtesting, decisions backed by data, layered testing with people and bots, and clean version control. These are the skills that turn AI output into something worth shipping, and the ones I bring to AI training and evaluation work.</p>
+    <div class="btns">
+      <a class="btn primary" href="./">&#9654; Play it now</a>
+      <a class="btn" href="../glitch-hunter/case-study.html">Read the Glitch Hunter case study</a>
+      <a class="btn" href="../../#contact">Get in touch</a>
+    </div>
+  </div>
+  <footer>FLOWRUN &middot; designed, directed &amp; playtested by Damien Sokos &middot; built with Claude Code &middot; versioned with Git</footer>
+</div>
+</body>
+</html>

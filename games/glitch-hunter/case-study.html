@@ -65,6 +65,8 @@
   .ti .v { font: 700 12px var(--mono); color: var(--accent); letter-spacing: .1em; }
   .ti q { display: block; margin: 8px 0; padding: 10px 14px; border-left: 3px solid var(--gold); background: rgba(255,209,102,.06); border-radius: 0 8px 8px 0; color: #f1e6c8; font-style: italic; quotes: none; }
   .ti p { color: var(--muted); }
+  .ti p.call { margin: 8px 0; padding: 10px 14px; border-left: 3px solid var(--gold); background: rgba(255,209,102,.06); border-radius: 0 8px 8px 0; color: #f1e6c8; }
+  .ti p.call b { font: 700 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--gold); margin-right: 8px; }
   .ti .did { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px; }
   .ti .did span { font: 12px var(--mono); padding: 3px 8px; border: 1px solid var(--line); border-radius: 6px; color: var(--text); background: rgba(255,255,255,.03); }
 
@@ -116,8 +118,8 @@
 
   <header>
     <p class="eyebrow">Case study &middot; Glitch Hunter</p>
-    <h1>I directed an AI agent to build a game, <em>then QA'd it like a product.</em></h1>
-    <p class="lede">Glitch Hunter is a rhythm-driven arena shooter where you play the QA tester and the bugs are literal bugs. I made the design calls, playtested every build, wrote the feedback, and shipped it with Git. The code was written by Claude Code, an AI coding agent, working from my direction.</p>
+    <h1>I designed a game, directed an AI to build it, <em>then QA'd it like a product.</em></h1>
+    <p class="lede">Glitch Hunter is a rhythm-driven arena shooter where you play the QA tester and the bugs are literal bugs. I owned the design, set the quality bar, playtested every build and shipped every release through Git. Claude Code, an AI coding agent, wrote the code to my direction, and nothing went live until it met my standard.</p>
     <div class="btns">
       <a class="btn primary" href="./">&#9654; Play Glitch Hunter</a>
       <a class="btn" href="https://github.com/killbilly000/killbilly000.github.io/commits/main" target="_blank" rel="noopener">See the commit history</a>
@@ -162,7 +164,7 @@
   <section>
     <p class="eyebrow">Process</p>
     <h2>Build in milestones, never in one big drop</h2>
-    <p class="sub">Early on, the agent started building the whole game in one go. I stopped it and changed the process: one milestone at a time, and nothing moves forward until I've played it. Every feature below went through this loop.</p>
+    <p class="sub">Early on, the agent tried to build the whole game in one pass. I stopped it and set the process myself: one milestone at a time, and nothing moves forward until it has been played and signed off. Every feature below went through this loop.</p>
     <div class="loop">
       <div><b>DIRECT</b><span>I describe the goal and the feel I want</span></div>
       <div><b>BUILD</b><span>The agent implements one milestone</span></div>
@@ -175,15 +177,15 @@
 
   <section>
     <p class="eyebrow">Iterations</p>
-    <h2>How my feedback shaped the game</h2>
-    <p class="sub">These are the real notes from playtesting (lightly trimmed) and what each one changed.</p>
+    <h2>The design calls that shaped the game</h2>
+    <p class="sub">Each round started with a playtest and a call on what the game needed, and ended with a change I tested and signed off.</p>
     <div class="tl">
       <div class="ti"><span class="v">MILESTONE 1 &middot; CORE LOOP</span>
         <h3>Move, aim, shoot, survive</h3>
         <p>A playable core first: the mouse cursor is your ship, bugs crawl in from the edges, waves escalate, and getting hit ends the run.</p>
       </div>
-      <div class="ti"><span class="v">FEEDBACK &rarr; GAME FEEL</span>
-        <q>I'd like the landing of the shots to feel more fun... almost like osu!, where a kill makes a rippling effect.</q>
+      <div class="ti"><span class="v">GAME FEEL</span>
+        <p class="call"><b>Design call</b> Every hit should land with weight, and every kill should ring out across the arena.</p>
         <p>Hits got impact: hit-stop (a split-second freeze), screen shake, sparks, and kill ripples that ring out and bend the background grid.</p>
         <div class="did"><span>hit-stop</span><span>screen shake</span><span>grid-warp ripples</span></div>
       </div>
@@ -191,32 +193,32 @@
         <h3>New bugs, a boss, power-ups, sound</h3>
         <p>Splitters that burst into larvae, teleporting Glitches, acid-spitting Spitters, a Memory Leak boss that grows while it lives, power-up "patches", and a game-over screen written as a bug report.</p>
       </div>
-      <div class="ti"><span class="v">FEEDBACK &rarr; RHYTHM</span>
-        <q>Make it more rhythmic: the music gets faster as difficulty rises, and when bugs get close you hear an extra beat. I want the ripples to crash into each other like waves.</q>
+      <div class="ti"><span class="v">RHYTHM</span>
+        <p class="call"><b>Design call</b> Tension should be something you hear. The music tracks the difficulty, danger gets its own beat, and the ripples collide like waves.</p>
         <p>The music speeds up each wave. A heartbeat layer fades in as bugs close in, and ripples now collide and throw sparks where they cross.</p>
         <div class="did"><span>BPM scales with difficulty</span><span>danger heartbeat</span><span>ripple collisions</span></div>
       </div>
-      <div class="ti"><span class="v">FEEDBACK &rarr; MUSIC DIRECTION</span>
-        <q>Less retro arcade, more retro hip-hop. A boom-bap beat with real oomph.</q>
-        <p>The music was rewritten as a swung boom-bap loop: deep kick, 808-style bass, dusty chords and chip-style arpeggios, all synthesized live in the browser.</p>
+      <div class="ti"><span class="v">AUDIO IDENTITY</span>
+        <p class="call"><b>Design call</b> Generic arcade bleeps made it forgettable. It needed a signature sound with real low end.</p>
+        <p>The soundtrack became a swung boom-bap loop: deep kick, 808-style bass, dusty chords and chip-style arpeggios, all synthesized live in the browser.</p>
       </div>
       <div class="ti"><span class="v">FEATURE SPEC &rarr; PARRY</span>
-        <q>Right-click parries, bullets only, in a small window. It sends the shot back to whatever fired it, with a 3-second cooldown. The cursor shines when it's ready and charges up visibly when it isn't.</q>
+        <p class="call"><b>Spec</b> Right-click parries bullets only, in a tight window, and returns the shot to whatever fired it. 3-second cooldown. The cursor shines when it's ready and visibly charges when it isn't.</p>
         <p>Built exactly to spec, with a parry sound tuned to the chord the music is playing at that moment.</p>
       </div>
-      <div class="ti"><span class="v">FEEDBACK &rarr; FAIRNESS</span>
-        <q>I don't like that combos get lost between waves. The player shouldn't be punished for that.</q>
-        <p>The combo now pauses between waves. At the end of each wave, your combo flies into a stamped S/A/B/C rank and multiplies the bonus. I also chose fever mode, mini-boss variants for every bug type, and 15 upgrades with icons.</p>
+      <div class="ti"><span class="v">FAIRNESS</span>
+        <p class="call"><b>Design call</b> Never punish the player for the game's own pacing: a combo shouldn't die just because a wave ended.</p>
+        <p>The combo now pauses between waves. At the end of each wave, your combo flies into a stamped S/A/B/C rank and multiplies the bonus. I also picked fever mode, mini-boss variants for every bug type, and 15 upgrades with icons.</p>
         <div class="did"><span>combo carry-over</span><span>rank stamp</span><span>fever mode</span><span>roguelite upgrades</span></div>
       </div>
-      <div class="ti"><span class="v">FEEDBACK &rarr; MOVEMENT (3 ROUNDS)</span>
-        <q>Less ice skating, more controlled drifting.</q>
-        <q>I only feel the drift when I stop. I want to feel it when I turn, like I'm drifting around enemies.</q>
-        <q>Now the dash feels underwhelming. Dashing out of a drift should feel really good, like a speed boost.</q>
-        <p>Three rounds of tuning: looser grip so turns swing out and keep their speed, then a dash that leaves you boosted, plus a bigger "DRIFT BOOST" when you dash mid-slide.</p>
+      <div class="ti"><span class="v">MOVEMENT &middot; 3 TUNING ROUNDS</span>
+        <p class="call"><b>Round 1</b> Movement slid like ice. The target was controlled drifting.</p>
+        <p class="call"><b>Round 2</b> The drift only showed when you stopped. It had to show in the turns, so you could drift around enemies.</p>
+        <p class="call"><b>Round 3</b> With better drifting, the dash felt flat. Dashing out of a drift had to be the payoff.</p>
+        <p>Looser grip so turns swing out and keep their speed, then a dash that leaves you boosted, plus a bigger "DRIFT BOOST" when you dash mid-slide.</p>
       </div>
-      <div class="ti"><span class="v">POLISH</span>
-        <q>Teach the game as you play, not with an obvious tutorial. And make the sound satisfying.</q>
+      <div class="ti"><span class="v">ONBOARDING &amp; POLISH</span>
+        <p class="call"><b>Design call</b> Teach through play, not a tutorial screen. And every sound should feel like part of the song.</p>
         <p>Small tips appear next to you the first time something matters, and tick themselves off once you've done it. Every sound effect is tuned to the song, so a kill streak plays a rising melody.</p>
       </div>
     </div>
@@ -266,10 +268,9 @@
   <section>
     <p class="eyebrow">Version control</p>
     <h2>Every step is in Git</h2>
-    <p class="sub">Each milestone and feedback round is its own commit with a clear message, so the history reads like a changelog. Builds stayed local until I approved them, then went live on GitHub Pages.</p>
+    <p class="sub">Each milestone and feedback round is its own commit with a clear message, so the history reads like a changelog. Builds stayed local until I approved them, then went live on GitHub Pages. Highlights:</p>
     <div class="log">
       <div><span class="h">9f0d0ad</span><span class="m">Glitch Hunter milestone 1: movement, shooting, crawlers, waves, game over</span></div>
-      <div><span class="h">2f043fb</span><span class="m">Glitch Hunter milestones 2-4: new bugs, boss, power-ups, sound, osu-style kill ripples, dash, bug report screen</span></div>
       <div><span class="h">bd03c42</span><span class="m">Glitch Hunter 0.5: boom-bap music that speeds up, danger beat, crashing ripples, mini-bosses, boss upgrades</span></div>
       <div><span class="h">9555281</span><span class="m">Glitch Hunter: right-click parry that reflects shots back at the shooter</span></div>
       <div><span class="h">c7b0f77</span><span class="m">Glitch Hunter 0.6: wave ranks with combo merge, combo carry-over, fever mode, corrupted tiles, mini-boss variants...</span></div>
@@ -297,6 +298,7 @@
     <p>Clear direction, honest playtesting, specific feedback, testing in layers, and clean version control. These are the skills that make AI output good enough to ship, and they're the skills I bring to AI training and evaluation work.</p>
     <div class="btns">
       <a class="btn primary" href="./">&#9654; Play it now</a>
+      <a class="btn" href="../flowrun-demo/case-study.html">Read the FLOWRUN case study</a>
       <a class="btn" href="../../#contact">Get in touch</a>
     </div>
   </div>
