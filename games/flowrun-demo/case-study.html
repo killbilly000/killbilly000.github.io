@@ -71,7 +71,7 @@
   .good { color: var(--green); } .bad { color: #ff8a8a; }
   .note { font-size: 14px; color: var(--dim); margin-top: 10px; max-width: 740px; }
 
-  /* the first 30 seconds: a strip of beats */
+  /* a strip of beats */
   .beats { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; }
   .beats div { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 10px; text-align: center; }
   .beats b { display: block; font: 900 13px var(--mono); color: var(--accent2); letter-spacing: .06em; }
@@ -111,8 +111,8 @@
 
   <header>
     <p class="eyebrow">Case study &middot; FLOWRUN</p>
-    <h1>A 3D movement game, <em>balanced with data and built for the first 30 seconds.</em></h1>
-    <p class="lede">FLOWRUN is a third-person movement game that runs in the browser: you play Wick, a small ember imp outrunning a wall of lava across an endless, ever-changing course. I designed it, directed Claude Code (an AI coding agent) to build it, and ran the testing myself: my own playtests, recorded run data, and automated player bots. Then I used what they showed to rebalance it.</p>
+    <h1>A 3D movement game <em>where speed is earned with style.</em></h1>
+    <p class="lede">FLOWRUN is a third-person movement game that runs in the browser: you play Wick, a small ember imp outrunning a wall of lava across an endless, ever-changing hellscape. I designed it, directed Claude Code (an AI coding agent) to build it, and ran the testing myself through my own playtests, recorded run data and automated player bots. Then I used what they showed to tune it.</p>
     <div class="btns">
       <a class="btn primary" href="./">&#9654; Play FLOWRUN</a>
       <a class="btn" href="https://github.com/killbilly000/killbilly000.github.io/commits/main/games/flowrun-demo" target="_blank" rel="noopener">See the commit history</a>
@@ -137,7 +137,7 @@
           <li>Designed the character, the moves, the modes and the look</li>
           <li>Set feel targets and judged every build by playing it</li>
           <li>Read the run data and made the balance calls</li>
-          <li>Designed the onboarding, based on research into similar games</li>
+          <li>Directed the art, music and the feel of every move</li>
           <li>Approved every release before it went live</li>
         </ul>
       </div>
@@ -189,28 +189,15 @@
   </section>
 
   <section>
-    <p class="eyebrow">Onboarding</p>
-    <h2>Designing the first 30 seconds</h2>
-    <p class="sub">A recruiter or a new player decides in seconds whether to keep playing. I studied how movement games like Neon White, and puzzle-platformers like Portal and Celeste, handle their openings: they teach through the level itself, give an early win, and introduce one idea at a time. FLOWRUN's opening was a wall of controls and a cold start, so I redesigned it.</p>
-    <div class="beats">
-      <div><i>0 s</i><b>ONE SCREEN</b><span>Title, one line of story, six keys, one big PLAY</span></div>
-      <div><i>2 s</i><b>JUMP</b><span>A prompt on screen as the first hurdles appear</span></div>
-      <div><i>5 s</i><b>SLIDE &middot; DASH</b><span>Each move scores the first time you do it</span></div>
-      <div><i>8 s</i><b>FLIP</b><span>A ramp and a speed ring: the first big moment</span></div>
-      <div><i>14 s</i><b>SWING</b><span>Swing a gap, or run along the wall</span></div>
-      <div><i>17 s</i><b>CLOSE CALL</b><span>The lava surges, then eases off: you escape</span></div>
+    <p class="eyebrow">The world</p>
+    <h2>A cute, comic underworld with real menace</h2>
+    <p class="sub">I wanted Wick to feel charming and the world around him to feel dangerous: rounded, comic-book shapes with bold outlines, set against molten lava, a red moon and drifting embers. Every part of it is generated in code, with no artwork files.</p>
+    <div class="grid3">
+      <div class="card"><span class="k">Free roam</span><h3>A town to climb</h3><p>Three districts to explore: wall-run up to the cathedral spires of Ashen City, swing across the lava canal in Cinder Hollow, and climb the giant elder tree in Smolderwood. 31 ember shards are hidden in the hardest places.</p></div>
+      <div class="card"><span class="k">Atmosphere</span><h3>Lava that feels alive</h3><p>Flowing lava, glow and bloom, ember particles, dust bursts on hard landings and a heat-haze that washes over the screen when the lava gets too close.</p></div>
+      <div class="card"><span class="k">Sound</span><h3>Music that follows you</h3><p>A synthesizer soundtrack plays live in the browser and moves into a new section as you reach each zone. Your moves add notes to the song, and every effect is mixed to sit under it.</p></div>
     </div>
-    <p class="call" style="margin-top:22px"><b>Design call</b> Nobody should lose a run in their first 30 seconds. Fall short of a platform and a lava geyser throws you onto the course ahead, with no restart. A green countdown on the lava bar shows the safety net, and a warning marks the moment it ends.</p>
-    <h3 style="margin:28px 0 12px">Playtested with four kinds of new player</h3>
-    <p class="sub" style="margin-bottom:14px">I had bots built that play the opening the way different people do, then ran them through it until nobody failed it for the wrong reason.</p>
-    <table>
-      <tr><th>Player type</th><th>Plays like</th><th>Result in the opening</th></tr>
-      <tr><td>Learner</td><td>Follows every prompt</td><td class="good">4 of 5 moves learned; first x2 chain at 6.8 s; close call at 19.5 s</td></tr>
-      <tr><td>Newcomer</td><td>Only holds forward</td><td class="good">Got through the whole opening and earned the close call</td></tr>
-      <tr><td>Wanderer</td><td>Steers at random</td><td class="good">Saved by the safety net 26 times; still running at 40 s</td></tr>
-      <tr><td>Button masher</td><td>Presses everything</td><td class="good">Points from mashing over the lava cut roughly in half</td></tr>
-    </table>
-    <p class="note">Phones and tablets got touch controls in the same pass: a floating stick, drag to look, and a thumb-arc of move buttons with generous hit areas that you can slide between.</p>
+    <p class="note">It plays on phones and tablets too: a floating stick, drag to look, and a thumb-arc of move buttons with generous hit areas that you can slide between.</p>
   </section>
 
   <section>
@@ -226,12 +213,12 @@
         <div class="b"><span class="k">Found by: me</span><p>Automated test runs could be heard during my sessions and could overwrite saved best scores. Tests now run in a dedicated silent test mode that never writes save data.</p></div></div>
       <div class="bug"><header><span>FR-04 &middot; AUDIO</span><span class="ok">FIXED</span></header>
         <div class="b"><span class="k">Found by: me</span><p>The menu music could start in a background tab. Sound now waits for a real click or key press, and pauses whenever the tab is hidden.</p></div></div>
-      <div class="bug"><header><span>FR-05 &middot; LOGIC</span><span class="ok">FIXED</span></header>
-        <div class="b"><span class="k">Found by: bot playtest</span><p>The safety-net geyser sometimes threw players back to the previous platform, trapping them in a loop at the swing gap. It now always carries you forward across the gap.</p></div></div>
+      <div class="bug"><header><span>FR-05 &middot; CAMERA</span><span class="ok">FIXED</span></header>
+        <div class="b"><span class="k">Found by: me, playtesting</span><p>Running close to the town's buildings let the camera swing inside the walls and lose sight of Wick. The camera now pulls in to stay outside any building between it and the player.</p></div></div>
       <div class="bug"><header><span>FR-06 &middot; BALANCE</span><span class="ok">FIXED</span></header>
-        <div class="b"><span class="k">Found by: bot playtest</span><p>A button-masher scored about 2,300 points in 30 seconds by doing tricks over the lava while the safety net caught every fall. Each rescue now burns half your chain, which roughly halved that score.</p></div></div>
-      <div class="bug"><header><span>FR-07 &middot; UX</span><span class="ok">FIXED</span></header>
-        <div class="b"><span class="k">Found by: bot playtest</span><p>The safety net ended without warning, and 3 of 4 test players died within a second of it. Now there's a countdown, a clear warning, and the lava falls back a little at that moment.</p></div></div>
+        <div class="b"><span class="k">Found by: me, playtesting</span><p>Slamming into a slide over and over was an easy way to stay fast without playing well. Repeated slam-slides now give less and less, part of the move-fatigue rule.</p></div></div>
+      <div class="bug"><header><span>FR-07 &middot; PLATFORM</span><span class="ok">FIXED</span></header>
+        <div class="b"><span class="k">Found by: design review</span><p>The game only took a keyboard and mouse, so anyone opening the link on a phone was stuck at the menu. It now has full touch controls, and the menu adapts to phone screens.</p></div></div>
       <div class="bug"><header><span>FR-08 &middot; LAYOUT</span><span class="ok">FIXED</span></header>
         <div class="b"><span class="k">Found by: screenshot review</span><p>On short screens (small laptop windows, phones held sideways) the PLAY button sat half below the fold. The menu now tightens up so PLAY is always on screen.</p></div></div>
     </div>
