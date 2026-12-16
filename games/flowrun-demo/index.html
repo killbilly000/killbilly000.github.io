@@ -204,6 +204,7 @@
   #tBtns .tb:nth-child(4) { right: 114px; bottom: 114px; } /* FLIP: between the two */
   #tBtns .tb:nth-child(5) { right: 214px; bottom: 103px; } /* CORK: outer ring, left */
   #tBtns .tb:nth-child(6) { right: 103px; bottom: 214px; } /* SWING: outer ring, top */
+  @media (max-width: 520px) { #tBtns { transform: scale(.84); transform-origin: 100% 100%; } } /* narrow phone held upright: leave room for the stick */
   body.touch #flow { bottom: auto; top: 64px; left: 14px; transform: scale(.8); transform-origin: 0 0; }
   body.touch #glideWrap { bottom: 120px; }
   #over .stats { display: flex; gap: 14px; margin: 6px 0 4px; flex-wrap: wrap; justify-content: center; }
@@ -2077,7 +2078,15 @@ addEventListener("touchstart", enableTouch, { passive: true, once: true });
     if (old) { held.delete(id); if (![...held.values()].includes(old)) { old.classList.remove("down"); press(old.dataset.key, false); } }
     if (b) { held.set(id, b); if (!b.classList.contains("down")) { b.classList.add("down"); press(b.dataset.key, true); if (navigator.vibrate && navigator.userActivation?.hasBeenActive) try { navigator.vibrate(8); } catch {} } } // a tiny buzz on phones that support it
   };
-  clus.addEventListener("pointerdown", (e) => { e.preventDefault(); cap(clus, e.pointerId); initAudio(); setHeld(e.pointerId, hit(e.clientX, e.clientY, null)); });
+  clus.addEventListener("pointerdown", (e) => {
+    e.preventDefault(); initAudio();
+    const b = hit(e.clientX, e.clientY, null);
+    if (b) { cap(clus, e.pointerId); setHeld(e.pointerId, b); return; }
+    // not on a button: on a narrow phone the button block overlaps the stick and the open screen, so hand the touch
+    // on to whichever of those is underneath instead of swallowing it
+    const r = pad.getBoundingClientRect();
+    if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) stickDown(e); else lookDown(e);
+  });
   clus.addEventListener("pointermove", (e) => {
     if (e.pointerType === "mouse" && e.buttons === 0) return; // a mouse just hovering
     const cur = held.get(e.pointerId) || null, b = hit(e.clientX, e.clientY, cur);
@@ -2086,12 +2095,13 @@ addEventListener("touchstart", enableTouch, { passive: true, once: true });
   for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) clus.addEventListener(ev, (e) => setHeld(e.pointerId, null));
   const pad = $("stickPad"), base = $("stickBase"), knob = $("stickKnob"), R = 50;
   const stickReset = () => { TOUCH.stickId = null; TOUCH.mx = TOUCH.my = 0; base.classList.remove("on"); base.style.left = ""; base.style.top = ""; base.style.bottom = ""; knob.style.transform = ""; };
-  pad.addEventListener("pointerdown", (e) => {
+  function stickDown(e) {
     e.preventDefault(); if (TOUCH.stickId !== null) return; cap(pad, e.pointerId); initAudio();
     TOUCH.stickId = e.pointerId; TOUCH.sx = e.clientX; TOUCH.sy = e.clientY;
     const r = pad.getBoundingClientRect(); // the stick appears right under your thumb
     base.classList.add("on"); base.style.left = (e.clientX - r.left) + "px"; base.style.top = (e.clientY - r.top) + "px"; base.style.bottom = "auto";
-  });
+  }
+  pad.addEventListener("pointerdown", stickDown);
   pad.addEventListener("pointermove", (e) => {
     if (e.pointerId !== TOUCH.stickId) return;
     let dx = e.clientX - TOUCH.sx, dy = e.clientY - TOUCH.sy; const m = Math.hypot(dx, dy);
@@ -2101,7 +2111,8 @@ addEventListener("touchstart", enableTouch, { passive: true, once: true });
   for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) pad.addEventListener(ev, (e) => { if (e.pointerId === TOUCH.stickId) stickReset(); });
   // look: drag anywhere that isn't the stick or a button
   const look = $("lookPad");
-  look.addEventListener("pointerdown", (e) => { e.preventDefault(); if (TOUCH.lookId !== null) return; cap(look, e.pointerId); TOUCH.lookId = e.pointerId; TOUCH.lx = e.clientX; TOUCH.ly = e.clientY; initAudio(); });
+  function lookDown(e) { e.preventDefault(); if (TOUCH.lookId !== null) return; cap(look, e.pointerId); TOUCH.lookId = e.pointerId; TOUCH.lx = e.clientX; TOUCH.ly = e.clientY; initAudio(); }
+  look.addEventListener("pointerdown", lookDown);
   look.addEventListener("pointermove", (e) => {
     if (e.pointerId !== TOUCH.lookId) return;
     const dx = e.clientX - TOUCH.lx, dy = e.clientY - TOUCH.ly; TOUCH.lx = e.clientX; TOUCH.ly = e.clientY;
