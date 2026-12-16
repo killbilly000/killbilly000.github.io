@@ -373,9 +373,12 @@
       (document.body || document.documentElement).appendChild(box); }
     box.textContent = title + "\n" + errs.slice(-4).join("\n");
   };
-  const touch = () => matchMedia("(pointer: coarse)").matches;
-  addEventListener("error", (e) => { errs.push((e.message || "error") + (e.filename ? " @" + e.filename.split("/").pop() + ":" + e.lineno : "")); if (!window.__fr || touch()) show("FLOWRUN hit an error on this device:"); });
-  addEventListener("unhandledrejection", (e) => { errs.push("promise: " + (e.reason && (e.reason.message || e.reason))); if (!window.__fr || touch()) show("FLOWRUN hit an error on this device:"); });
+  // once the game is running, only errors from the game's own code count (on ?debug, everything): a browser add-on or a
+  // harmless browser warning must never put a red box in front of a player
+  const debug = /[?&]debug\b/.test(location.search);
+  const ours = (e) => /flowrun-demo|three/.test(e.filename || "");
+  addEventListener("error", (e) => { errs.push((e.message || "error") + (e.filename ? " @" + e.filename.split("/").pop() + ":" + e.lineno : "")); if (!window.__fr || debug || ours(e)) show("FLOWRUN hit an error on this device:"); });
+  addEventListener("unhandledrejection", (e) => { errs.push("promise: " + (e.reason && (e.reason.message || e.reason))); if (!window.__fr || debug) show("FLOWRUN hit an error on this device:"); });
   addEventListener("load", () => setTimeout(() => { if (!window.__fr) show("FLOWRUN couldn't start on this device." + (errs.length ? "" : "\n(no error was reported: the browser may not support this game)")); }, 4000));
 })();
 </script>

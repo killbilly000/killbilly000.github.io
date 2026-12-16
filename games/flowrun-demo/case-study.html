@@ -197,13 +197,13 @@
       <div class="card"><span class="k">Atmosphere</span><h3>Lava that feels alive</h3><p>Flowing lava, glow and bloom, ember particles, dust bursts on hard landings and a heat-haze that washes over the screen when the lava gets too close.</p></div>
       <div class="card"><span class="k">Sound</span><h3>Music that follows you</h3><p>A synthesizer soundtrack plays live in the browser and moves into a new section as you reach each zone. Your moves add notes to the song, and every effect is mixed to sit under it.</p></div>
     </div>
-    <p class="note">It plays on phones and tablets too: a floating stick, drag to look, and a thumb-arc of move buttons with generous hit areas that you can slide between.</p>
+    <p class="note">It plays on phones and tablets too: a floating stick, drag to look, and a thumb-arc of move buttons with generous hit areas that you can slide between. Because dragging to steer the camera is awkward mid-run, on phones the camera eases round behind Wick on its own, and backs off the moment you drag to look.</p>
   </section>
 
   <section>
     <p class="eyebrow">QA</p>
     <h2>Bugs found and fixed</h2>
-    <p class="sub">Some came from my own playtests, some from the bots, some from reviewing screenshots. Each one got a cause, a fix and a re-test.</p>
+    <p class="sub">Some came from my own playtests on PC and on a real phone, some from the bots, some from reviewing screenshots. Each one got a cause, a fix and a re-test.</p>
     <div class="bugs">
       <div class="bug"><header><span>FR-01 &middot; CAMERA</span><span class="ok">FIXED</span></header>
         <div class="b"><span class="k">Found by: me, playtesting</span><p>When the lava caught you, the camera slid inside the wall and showed it was a paper-thin sheet. The camera now stays behind Wick, the wall can't be seen from behind, and a molten heat-haze fills the screen instead.</p></div></div>
@@ -225,6 +225,10 @@
         <div class="b"><span class="k">Found by: me, playtesting</span><p>A bridge in free roam flickered. Its deck sat at exactly the same height as the ground it overlapped, so the two surfaces fought over which one to draw. A scan of the level found the same fault on two roads. All three now sit a few centimetres higher, and distant surfaces got 2.5&times; sharper depth so they stop shimmering too.</p></div></div>
       <div class="bug"><header><span>FR-10 &middot; FEEL</span><span class="ok">FIXED</span></header>
         <div class="b"><span class="k">Found by: me, playtesting</span><p>The wall run felt floaty. Measured, it was: on the wall, gravity dropped to about a sixth of normal, so Wick drifted up and sank back over 1.3 seconds at a flat speed. Now he grips a level line, speeds up as he runs, then drops off firmly, with dust kicking off the wall at his feet.</p></div></div>
+      <div class="bug"><header><span>FR-11 &middot; PLATFORM</span><span class="ok">FIXED</span></header>
+        <div class="b"><span class="k">Found by: me, on a real Android phone</span><p>Touch controls passed every emulated test, but on my phone none of the in-run buttons responded and the stick lost track of my thumb. An on-screen debug readout showed the phone was dropping finger tracking, so the controls were rebuilt on the phone's native touch events. Upright phones also got a dedicated stick strip, clear of the buttons.</p></div></div>
+      <div class="bug"><header><span>FR-12 &middot; AUDIO</span><span class="ok">FIXED</span></header>
+        <div class="b"><span class="k">Found by: me, playtesting</span><p>The slam landing sounded mechanical, like a clank instead of a body hitting the ground. A bright debris layer was the cause. The sound was rebuilt like a kick drum: a fast pitch drop into sub-bass, plus a layer an octave up so it still lands on phone and laptop speakers.</p></div></div>
     </div>
   </section>
 
