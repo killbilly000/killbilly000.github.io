@@ -6802,7 +6802,7 @@ requestAnimationFrame(frame);
 // ---------- ?sounds: a sound board for hearing every sound in the game on demand ----------
 const DEMO = { cic: 0, rain: 0, crick: 0 }; // performance.now() until which each ambience layer is forced on
 // the sound board: in the dev build it's a "♪ Sounds" pill beside Tools that opens and closes the same way; ?sounds opens it straight away (and is the only way in on the live site)
-const SB_URL = new URLSearchParams(location.search).has("sounds"), SB_DEV = !MUTED && (new URLSearchParams(location.search).has("dev") || /^(localhost|127\.0\.0\.1|\[::1\]|killbilly000\.github\.io)$/.test(location.hostname)); // for now the live site gets the dev bar too
+const SB_URL = new URLSearchParams(location.search).has("sounds"), SB_DEV = !MUTED && (new URLSearchParams(location.search).has("dev") || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname));
 if (SB_URL || SB_DEV) {
   const hold = (ms, on, off) => () => { on(); setTimeout(off, ms); };
   const now = () => performance.now(), forFor = (k, s) => () => { DEMO[k] = now() + s * 1000; };
@@ -6935,7 +6935,9 @@ const DEV_TODO = [
 ];
 let devTodoRender = null, QA_NOW = null; const QA_HITS = {}; // the QA log (below) marks the items you are trying out
 const DEV_KEY = "harbourCafeDevChecks";
-if (!MUTED && (new URLSearchParams(location.search).has("dev") || /^(localhost|127\.0\.0\.1|\[::1\]|killbilly000\.github\.io)$/.test(location.hostname))) {
+// The live site had the dev bar for a while: on the live site, forget anything it saved (ticks, sound board, numbers, QA log).
+if (location.hostname === "killbilly000.github.io") try { for (const k of [DEV_KEY, "harbourCafeDevSounds", "harbourCafeDevNums", "harbourCafeQA"]) localStorage.removeItem(k); } catch (e) {}
+if (!MUTED && (new URLSearchParams(location.search).has("dev") || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname))) {
   let done = {}; try { done = JSON.parse(localStorage.getItem(DEV_KEY) || "{}"); } catch (e) {}
   const el = document.createElement("div"); el.id = "devlist"; document.body.appendChild(el);
   const st = document.createElement("style"); st.textContent = `
