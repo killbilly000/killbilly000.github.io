@@ -87,6 +87,11 @@
   .win.pulse { animation: pulse .35s; } @keyframes pulse { from { filter: brightness(1.5); } to { filter: none; } }
   #think { z-index: 899; left: 1.5%; top: 34%; max-width: 34%; background: #fffaf2ee; color: #5a3a40; font-size: calc(clamp(11px, 1.4vw, 17px) * var(--ts, 1)); padding: .35em .8em; border-radius: 1em; box-shadow: 0 0 0 2px #d8c8b0; opacity: 0; transition: opacity .4s; pointer-events: none; }
   #sum { display: none; z-index: 1500; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(70%, 420px); background: #f6efe4; color: #3a2028; text-shadow: none; padding: 1em 1.3em; box-shadow: 0 0 0 3px #8a5634, 0 0 0 6px #3a2028, 0 12px 0 6px #0006; font-size: clamp(12px, 1.6vw, 18px); pointer-events: auto; }
+  .floater { z-index: 1450; font-size: calc(clamp(12px, 1.5vw, 19px) * var(--ts, 1)); font-weight: 700; color: #ffd27a; white-space: nowrap; transform: translate(-50%, 0); animation: floatUp 1.6s ease-out forwards; }
+  .floater.tipf { color: #ffe9a8; font-size: calc(clamp(10px, 1.2vw, 15px) * var(--ts, 1)); } .floater.perf { color: #fff2c0; font-size: calc(clamp(14px, 1.9vw, 24px) * var(--ts, 1)); text-shadow: 0 0 8px #ffb84a, 0 3px 0 #2a1620; }
+  @keyframes floatUp { 0% { opacity: 0; margin-top: 6px; } 12% { opacity: 1; margin-top: 0; } 70% { opacity: 1; } 100% { opacity: 0; margin-top: -26px; } }
+  #sum .row.total { border-bottom: 0; border-top: 2px solid #8a5634; margin-top: .2em; padding-top: .3em; font-size: 1.15em; } #sum .row.total b { color: #b8452e; }
+  #sum .pop { display: inline-block; animation: sumPop .35s ease-out; } @keyframes sumPop { 0% { transform: scale(1.6); } 100% { transform: scale(1); } }
   #sum h2 { color: #b8452e; font-size: 1.5em; margin-bottom: .4em; } #sum .row { display: flex; justify-content: space-between; border-bottom: 1px dashed #d8c8b0; padding: .2em 0; }
   #sum .st { color: #e8a020; letter-spacing: 2px; } #sum .st i { font-style: normal; color: #d8c8b0; } #sum p { margin: .6em 0; color: #5a3a40; }
   #sum button { font: inherit; background: #3d7a4a; color: #fbeedd; border: 0; padding: 6px 14px; box-shadow: 0 3px 0 #2e5e3a; cursor: pointer; }
@@ -2800,6 +2805,7 @@ function serve(gl) {
   if (!tut.active) { stats.served++; stats.stars += r.stars; if (gl.milk && ["heart", "tulip", "rosetta"].includes(gl.milk.art)) stats.hearts++; }
   if (tut.active) { tut.served = true; tut.reaction = r.stars >= 4 ? (tut.fails ? "That's it. Now it's right." : "Mmm! Perfect, first try.") : r.stars === 3 ? `Hm. ${r.line} You'll get there.` : `${r.line} We'll practise.`; SFX.pop(); return true; }
   say(`<span class="stars">${"★".repeat(r.stars)}<i>${"★".repeat(5 - r.stars)}</i></span>${r.line}${extra}`);
+  if (r.stars === 5) { streak++; stats.best = Math.max(stats.best || 0, streak); setTimeout(() => perfectFx(streak), 250); } else streak = 0;
   const key = TILLKEY[cust.order.drink];
   if (OLDCOUNTER) think(made.has(cust.order.drink) ? `Ring it up: <b>${key}</b>, then ✓.` : `Now ring it up at the till: the <b>${key}</b> key, then the green ✓.`);
   else if (!made.has(cust.order.drink)) think(`Now ring it up at the till: key in the price off the order slip (<b>${PRICE[cust.order.drink].toFixed(2)}</b>), then the green OK.`);
@@ -4084,6 +4090,7 @@ function checkout(st) {
     if (miss) { cust.lessStar = miss; if (cust.bill.stars > 1) { cust.bill.stars--; stats.stars--; } toast(`−1 ★: ${miss === "ice" ? "no ice in the glass" : miss === "glass" ? "no glass for the water" : miss === "water" ? "no bottle of water" : "no water, no glass"}`); } }
   st.totalV = cust.bill.price; st.totalUntil = performance.now() / 1000 + 2.5; // the display shows TOTAL and what they paid for a moment
   coins += cust.bill.price; st.tip += cust.bill.tip; if (!tut.active) { stats.takings += cust.bill.price; stats.tips += cust.bill.tip; } st.open = 1; st.sum = 0; st.last = null; SFX.ding(); SFX.coin(); updateCoins();
+  floatText(cust.x + 20, 62, `+${cust.bill.price.toFixed(2)}`); if (cust.bill.tip > 0) { tipClinks(cust.bill.tip); setTimeout(() => floatText(cust.x + 34, 70, `+${cust.bill.tip.toFixed(2)} tip`, "tipf"), 350); }
   if (tut.active) tut.paid = true; else { say(cust.who.bye + (cust.lessStar === "glass" ? " <i>...and a glass for the water next time, eh?</i>" : cust.lessStar === "ice" ? " <i>...a little ice in the glass next time. It's hot!</i>" : cust.lessStar === "both" ? " <i>...no water? Not even a glass?</i>" : cust.noWater ? " <i>...and a little water next time, eh?</i>" : ""));
     if (cust.lessStar && !hinted.has("glass")) { hinted.add("glass"); setTimeout(() => think("Sitting in, it's a bottle of water <b>and</b> a glass with ice. The glasses are in the rack under the counter; ice from the ice well.", 9), 1400); } cust.state = "leaving"; cust.leaveT = 4.5; // they wait a moment for their receipt
     ST.printer.ready = true; ST.printer.t0 = performance.now(); cust.receiptDue = true; printSound();
@@ -4119,7 +4126,7 @@ DEFS.till = {
       else if (k.digit != null) { st.entry = ((st.entry || "") + k.digit).replace(/^0+/, "").slice(0, 5); st.sum = (parseInt(st.entry || "0", 10) || 0) / 100; } // the keys always work, customer or not: fiddle away
       else if (cust.state !== "paying") note("till", "No one to charge right now."); else { st.sum = Math.round((st.sum + k.price) * 100) / 100; st.last = k.label; }
       return true; }
-    if (st.tip > 0 && inR(x, y, ...SAUCER)) { coins += st.tip; note("till", `Pocketed ${st.tip.toFixed(2)} in tips.`); st.tip = 0; SFX.coin(); updateCoins(); return true; }
+    if (st.tip > 0 && inR(x, y, ...SAUCER)) { coins += st.tip; note("till", `Pocketed ${st.tip.toFixed(2)} in tips.`); floatText(250, 112, `+${st.tip.toFixed(2)}`, "tipf"); tipClinks(st.tip); st.tip = 0; SFX.coin(); updateCoins(); return true; }
     return false;
   },
   update(st, dt) { if (st.pt > 0) st.pt -= dt; if (st.open > 0) st.open = Math.max(0, st.open - dt * 0.4); },
@@ -4762,9 +4769,11 @@ function showSummary() {
   const el = document.getElementById("sum");
   el.innerHTML = `<h2>Day ${day} · closed at ${hhmm(clock)}</h2>
     <div class="row"><span>Customers served</span><b>${stats.served}</b></div>
-    <div class="row"><span>Average</span><b class="st">${"★".repeat(Math.round(avg))}<i>${"★".repeat(5 - Math.round(avg))}</i></b></div>
-    <div class="row"><span>Takings</span><b>${stats.takings.toFixed(2)}</b></div>
-    <div class="row"><span>Tips</span><b>${stats.tips.toFixed(2)}</b></div>
+    <div class="row"><span>Average</span><b class="st" data-stars="${Math.round(avg)}"></b></div>
+    ${stats.best >= 2 ? `<div class="row"><span>Best perfect streak</span><b>${stats.best} in a row</b></div>` : ""}
+    <div class="row"><span>Takings</span><b data-count="${stats.takings}">0.00</b></div>
+    <div class="row"><span>Tips</span><b data-count="${stats.tips}">0.00</b></div>
+    <div class="row total"><span>Earned today</span><b data-count="${stats.takings + stats.tips}">0.00</b></div>
     ${stats.served ? `<div class="row"><span>Water with the coffee</span><b>${stats.water}/${stats.served}</b></div><div class="row"><span>Receipts handed over</span><b>${stats.receipts}/${stats.served}</b></div>` : ""}
     ${stats.hearts ? `<div class="row"><span>Latte art</span><b>${stats.hearts}</b></div>` : ""}
     <p>${m >= 6 ? "You're leaving the counter in a state." : m >= 2 ? "A few spills left on the counter." : "Counter's spotless."}
@@ -4773,13 +4782,20 @@ function showSummary() {
     <p>${ordered ? `Tomorrow's delivery: <b>${ordered} box${ordered > 1 ? "es" : ""}</b>, already paid.` : `<b>Nothing ordered for tomorrow.</b> In storage: ${stockSummary()}`}</p>
     <button class="ph">Call the supplier</button> <button class="nx">Next day ▸</button>`;
   el.style.display = "block"; el.querySelector(".nx").onclick = () => { audio(); newDay(); };
+  { const stEl = el.querySelector("[data-stars]"), ns = +stEl.dataset.stars; stEl.innerHTML = `<i>${"★".repeat(5)}</i>`; // the stars land one by one, then the money counts up
+    for (let i = 0; i < ns; i++) setTimeout(() => { stEl.innerHTML = `<span class="pop">${"★".repeat(i + 1)}</span><i>${"★".repeat(4 - i)}</i>`; bell(penta(i * 2), 0.4, 0.035); }, 400 + i * 220);
+    const nums = [...el.querySelectorAll("[data-count]")], t0 = 500 + ns * 220;
+    nums.forEach((b, k) => { const to = +b.dataset.count, start = t0 + k * 900, dur = 800;
+      setTimeout(() => { const s0 = performance.now(); let last = -1; const step = () => { const p = Math.min(1, (performance.now() - s0) / dur), v = to * (1 - Math.pow(1 - p, 3)); b.textContent = v.toFixed(2);
+        const tick = Math.floor(p * 12); if (tick !== last && p < 1 && to > 0) { last = tick; tone(vary(1800 + tick * 60, 0.02), 0.03, "square", 0.006); }
+        if (p < 1) requestAnimationFrame(step); else { b.classList.add("pop"); if (to > 0) { if (k === nums.length - 1) { SFX.coin(); tipClinks(0.6); } else SFX.coin(); } } }; step(); }, start); }); }
   el.querySelector(".ph").onclick = () => { audio(); openWin("phone"); const pw = wins.phone; if (pw) { pw.el.style.zIndex = 1600; pw.px = 4; pw.py = 4; if (!dial.offhook && !dial.line) { autoDial("41207"); DEFS.phone.render(pw); } placeWin(pw); } };
   SFX.ding();
 }
 function newDay() {
   seated.length = 0; for (const c of [...tableCups, ...ST.washer.rack]) ST.cups.stock[c.of] = Math.min(CUPMAX[c.of], ST.cups.stock[c.of] + 1); tableCups.length = 0; Object.assign(ST.washer, { rack: [], run: 0 }); // washed up overnight
   day++; document.querySelector("#clock small").textContent = `DAY ${day} · HARBOUR CAFÉ`; if (MENU_NEWS[day]) setTimeout(() => think(MENU_NEWS[day], 9), 14000);
-  clock = OPEN; sink.on = false; sink.onT = 0; Object.assign(stats, { served: 0, stars: 0, takings: 0, tips: 0, hearts: 0, water: 0, receipts: 0, noReceipt: 0 }); said = {};
+  clock = OPEN; sink.on = false; sink.onT = 0; streak = 0; Object.assign(stats, { served: 0, stars: 0, takings: 0, tips: 0, best: 0, hearts: 0, water: 0, receipts: 0, noReceipt: 0 }); said = {};
   beanOff = [-2, -1, 1, 2][Math.floor(Math.random() * 4)]; spills.length = 0; spoilOvernight(); polish.on = false; polish.work = 0; basil.thirst = Math.min(1, basil.thirst + 0.35);
   setDayLabel(); setTimeout(() => { const w = weather(); think(`${w.name}, ${w.t}°, ${humidity()}% humidity. ${w.hot ? "Freddo weather: plenty of takeaway cups and ice." : w.cold ? "People will want something hot. Keep the cup warmer full." : ""} The grinder card says dial <b>${rightDial()}</b> today.`, 9); }, 9000);
   const dv = { n: prepDelivery() }; // it comes in Lefteris's van a few minutes after opening
@@ -6308,7 +6324,7 @@ function dropIn(id, it, x, y, exact, order) { // order: slot names to try first 
     if (exact) { if (s.hang) { if (!inR(x, y, s.cx - 22, s.by - 40, 32, 56)) continue; } else { const zw = Math.max(I.w, 28) + 16, zh = Math.max(I.h, 24) + 14; if (!inR(x, y, s.cx - I.ox - 8, s.by - zh + 4, zw, zh + 6)) continue; } }
     if (s.item) { const r = interact(it, s.item, id); if (r) return r; continue; }
     if (!s.acc(it)) { reject = (def.reject && def.reject(st, it)) || `The ${NAME[it.kind]} doesn't go there.`; continue; }
-    s.item = it; SFX.click(); return true;
+    s.item = it; setDown(it); return true;
   }
   if (reject) note(id, reject);
   return false;
@@ -6383,7 +6399,7 @@ function dropMain(it, mx, my) {
   const mo = offOf("machine"); if (it.kind === "wandrag") return inR(mx - mo[0], my - mo[1], 8, 83, 76, 42) ? wipeWand() : (toast("That rag's only for the steam wand."), false);
   if (it.kind === "pitcher" && inR(mx - mo[0], my - mo[1], 8, 83, 76, 44) && !mainItemAt(mx, my)) { // on the machine: under the wand if you drop it on that side, else back on the drip tray
     const M = ST.machine.slots, s = mx - mo[0] >= 62 && !M.wand.item ? M.wand : !M.side.item ? M.side : !M.wand.item ? M.wand : null;
-    if (s) { s.item = it; SFX.click(); return true; } }
+    if (s) { s.item = it; setDown(it); return true; } }
   if (isStock(it)) { // stock dropped on the bar: on the station it restocks, or back under the counter
     const st0 = stations.find((s) => s.id !== "customer" && onModel(s, mx, my, 2));
     if (!st0) return false; if (st0.id === "storage") return putAway(it);
@@ -6415,6 +6431,18 @@ function dropMain(it, mx, my) {
 // SPEECH BUBBLE + COINS
 // =====================================================================================================
 const sayEl = document.getElementById("say");
+function floatText(px, py, text, cls = "") { const e = document.createElement("div"); e.className = "ui floater " + cls; e.innerHTML = text; sayEl.parentNode.appendChild(e); placeAt(e, px, py); setTimeout(() => e.remove(), 1700); }
+function tipClinks(tip) { const n = clamp(Math.round(tip / 0.1), 1, 7); for (let i = 0; i < n; i++) bell(vary(2300 + i * 90, 0.06), 0.18, 0.03, 0.18 + i * 0.085 + Math.random() * 0.02, true); } // coins dropping onto the saucer, one after another
+function setDown(it) { if (!it || !AC || MUTED) return SFX.click(); const k = it.kind; // the sound of it touching the counter: porcelain, glass, paper
+  if (it.paper || k === "plastic") { burst(0.03, 1400, 0.8, 0.05); tone(vary(220, 0.05), 0.05, "sine", 0.05); return; }
+  if (k === "demi" || k === "cap") { tone(vary(170, 0.05), 0.06, "sine", 0.12, 90); bell(vary(k === "demi" ? 3100 : 2500, 0.04), 0.16, 0.022, 0.004, true); bell(vary(5200, 0.04), 0.07, 0.008, 0.006, true); return; }
+  if (k === "glass" || k === "tumbler" || k === "jug") { tone(vary(160, 0.05), 0.05, "sine", 0.1, 80); bell(vary(3600, 0.05), 0.22, 0.016, 0.004, true); return; }
+  SFX.click(); }
+let streak = 0;
+function perfectFx(n) { // five stars: a little burst of sparkle round the customer, a chime that climbs higher the longer the streak
+  const cx = cust.x + 20; for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2, r = 14 + Math.random() * 10; sparkles.push({ x: Math.round(cx + Math.cos(a) * r), y: Math.round(48 + Math.sin(a) * r * 0.8), life: 0.5 + Math.random() * 0.5, big: i % 3 === 0 }); }
+  const steps = [0, 2, 4, 7, 9, 12].slice(0, Math.min(6, 2 + n)); steps.forEach((d, i) => bell(penta(d + Math.min(4, n - 1)), 0.5, 0.032, i * 0.07)); grains(8, 0.4, 6000, 10000, 0.01);
+  floatText(cx, 18, n >= 2 ? `Perfect ×${n}!` : "Perfect!", "perf"); }
 let sayTimer = 0; // a customer's order shows in full for a few seconds, then shrinks to a little badge above them; hover or click it to read it again
 function say(html) { sayEl.classList.remove("mini"); sayEl.innerHTML = `<span class="full">${html}</span>`; sayEl.style.opacity = 1; sayEl.style.pointerEvents = "auto"; placeAt(sayEl, 174, 12);
   clearTimeout(sayTimer); if (!tut.active && cust.state === "waiting") { const words = html.replace(/<[^>]+>/g, " ").split(/\s+/).filter(Boolean).length; sayTimer = setTimeout(shrinkSay, clamp(2.5 + words * 0.3, 4, 9) * 1000); } }
@@ -6481,7 +6509,7 @@ function frame(now) {
   if (Math.round(todH() * 60) !== lastTod) { lastTod = Math.round(todH() * 60); drawStatic(); } // the sky moves on: repaint the background
   g.drawImage(bg, 0, 0, W, H); drawFan(t); drawSeated(t, dt); drawTableCups(t); drawCandles(t); drawWasher(t); drawGlassRack();
   { const hm = humidity(); if (Math.random() < 0.3 * (1 - skyNow().night) * (hm >= 80 ? 0 : hm >= 70 ? 0.25 : 1)) sparkles.push({ x: 226 + rnd(0, 56), y: 45 + rnd(0, 12), life: 0.6 }); } // sun glints on the sea: only while the sun is up, a few under cloud, none in the rain
-  for (const s of sparkles) { s.life -= dt; if (s.life > 0) P(s.x, s.y, s.life > 0.3 ? "#ffe6b8" : "#ffb470"); }
+  for (const s of sparkles) { s.life -= dt; if (s.life > 0) { const col = s.life > 0.3 ? "#ffe6b8" : "#ffb470"; P(s.x, s.y, s.big && s.life > 0.25 ? "#ffffff" : col); if (s.big && s.life > 0.25) { P(s.x - 1, s.y, col); P(s.x + 1, s.y, col); P(s.x, s.y - 1, col); P(s.x, s.y + 1, col); } } }
   while (sparkles.length && sparkles[0].life <= 0) sparkles.shift();
   if (OLDCOUNTER) drawAt("board", () => { R(118, 128, 84, 20, "#b8804e"); R(118, 128, 84, 1, "#d09a6a"); R(118, 147, 84, 1, C.woodD); for (let x = 124; x < 200; x += 14) R(x, 130, 10, 1, "#a8703e"); });
   ambience(dt, t); drawSeaLife(t); drawWalkers(t); drawStreet(t); drawWeather(t); drawSign(t); drawRadio(t); drawCustomer(t); if (cust.water && cust.present > 0.5) drawBottle(171, 55); catx.clearRect(0, 0, W, H); withCtx(catx, () => drawCat(t)); g.drawImage(CATL, 0, 0, W, H);
@@ -6799,6 +6827,7 @@ if (SB_URL || SB_DEV) {
     ["Light switch", [["Flick the switch (the lights really go off)", flipLights]]],
     ["Rags", [["The cloth lands on the counter (flump)", () => SFX.flump()]]],
     ["Radio", [["Radio on / off", radioToggle], ["Next song", () => { radio.song = nextSong(radio.song); radio.bar = -2; radio.gap = false; radio.nt = 0; if (!radio.on) radioToggle(); }], ["Night programme: soft bouzouki (2 min)", () => { radio.nightDemo = performance.now() + 120000; radio.song = nextSong(radio.song); radio.bar = -2; radio.gap = false; radio.nt = 0; if (!radio.on) radioToggle(); }], ["Busy café: band speeds up (30 s)", () => { radio.busyDemo = performance.now() + 30000; if (!radio.on) radioToggle(); }], ["Jump to the end (and the station sign)", () => { radio.bar = RADIO_BARS - 2; radio.nt = 0; if (!radio.on) radioToggle(); }]]],
+    ["Satisfying bits", [["Perfect drink", () => perfectFx(1)], ["Perfect streak x4", () => perfectFx(4)], ["Tip coins onto the saucer", () => tipClinks(0.6)], ["Set down: espresso cup", () => setDown({ kind: "demi" })], ["Set down: cappuccino cup", () => setDown({ kind: "cap" })], ["Set down: glass", () => setDown({ kind: "glass" })], ["Set down: paper cup", () => setDown({ kind: "cap", paper: true })]]],
     ["Little touches", [["Click", SFX.click], ["Key / dial", SFX.key], ["Window opens", SFX.open], ["Pop", SFX.pop], ["Till bell", SFX.ding], ["Coins", SFX.coin], ["Not allowed", SFX.buzz],
       ["Brew done", () => { bell(penta(2), 0.5, 0.035); bubble(700, 0.03, 0.05); }], ["Bloom ready", () => { bell(penta(-3), 0.35, 0.03); bell(penta(-1), 0.45, 0.03, 0.09); }],
       ["Latte art done", () => { [-2, 0, 2, 5].forEach((d, i) => bell(penta(d), 0.6, 0.04, 0.08 + i * 0.08)); grains(10, 0.5, 6000, 10000, 0.012, 0.01, 0.35); }], ["Pet the cat", () => { bell(penta(2), 0.3, 0.035); bell(penta(4), 0.45, 0.03, 0.07); }]]],
@@ -6824,6 +6853,7 @@ if (SB_URL || SB_DEV) {
 // Each line has its own test link; ticks are kept in localStorage. Keep it current: add a line for anything new.
 const DEV_TODO = [
   ["Training: humidity, do-overs, the tip, the menu", "", "Stavros stops on the humidity meter by the window and explains it (damp: coarser, dry: finer) before you set the dial. Hand him a freddo that isn't perfect (5 stars), like no sugar, too little ice or no straw: he says what's wrong and has you pour it away in the sink and make it again. Get it right first time and at the end he tells you a secret: keep the milk pitcher in the fridge for silkier foam. Mess up and he just says 'Right in the end.' Either way he ends by saying everything works on the counter too, and that's faster once you know it. After the training, day 1 orders are simple: only freddo espresso and espresso, always to go, plain sugar. Day 2 adds cappuccino and americano and people sitting in (a thought tells you). Day 3 adds freddo cappuccino, cinnamon, cocoa, brown sugar and stevia. On days 1 and 2 the regulars sometimes chat a little when they order (placeholder lines for now)."],
+  ["Satisfying touches", "?skip", "Serve a 5-star drink: sparkles burst round the customer, a chime, Perfect! floats up. Several in a row: Perfect x2, x3, and the chime climbs higher. When they pay, the price floats up and the tip clinks onto the saucer coin by coin; picking up tips clinks too. Cups now sound like what they are when you set them down: porcelain, glass, paper. End the day: the stars land one by one and the takings, tips and a new Earned today total count up, plus your best perfect streak. All on the Sounds board under Satisfying bits."],
   ["Sound board in the dev bar", "?skip", "Bottom left: To test, Tools, then a new ♪ Sounds pill. Click it to open or close the sound board above it (it remembers). Opening To test or Tools puts it away. ?sounds still opens it straight away. Tools has new buttons: Golden 18:40, Night 21:30, Street cat, Boat goes by, Shrink the order bubble."],
   ["Order bubble shrinks", "?skip", "A customer's order shows in full for a few seconds (longer for longer lines), then shrinks to a small badge with a cup: drink, sugar, to go. Hover it to read the whole thing again; click it (or the customer) and they say it again in full. Stavros's training bubbles never shrink."],
   ["Night radio and the ceiling fan", "?sounds", "After 8pm Radio Limani switches to its late programme: two slow, soft bouzouki songs (Fengari and Asteria), picked gently over a rolling chord. Try it now on the sound board: Radio / Night programme. Also look up: a wooden ceiling fan turns slowly between the two lamps."],
